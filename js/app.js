@@ -415,6 +415,28 @@ async function initApp() {
         const invite = new URLSearchParams(window.location.search).get('mesa');
         if (invite && invite.length >= 4) {
             joinRoomById(invite.toUpperCase());
+        } else {
+            // Reconexión automática si el jugador recargó o cerró la PWA en medio de una mesa
+            const savedRoom = localStorage.getItem('domino_active_room');
+            if (savedRoom) {
+                try {
+                    const snap = await getDoc(pubDoc('rooms', savedRoom));
+                    if (snap.exists()) {
+                        const rData = snap.data();
+                        const stillInRoom = (rData.players || []).some(p => p.uid === currentUser.uid);
+                        if (stillInRoom && (rData.status === 'waiting' || rData.status === 'playing')) {
+                            showToast(`🔄 Reconectando a tu mesa #${savedRoom}...`, 'emerald');
+                            await openRoomRealtime(savedRoom);
+                        } else {
+                            localStorage.removeItem('domino_active_room');
+                        }
+                    } else {
+                        localStorage.removeItem('domino_active_room');
+                    }
+                } catch (_) {
+                    localStorage.removeItem('domino_active_room');
+                }
+            }
         }
     } catch (e) {
         console.error('Init error:', e);
@@ -1156,6 +1178,7 @@ function renderRanking() {
 async function openRoomRealtime(code) {
     if (roomUnsub) roomUnsub();
     currentRoomId = code;
+    localStorage.setItem('domino_active_room', code);
     lastChatTs = Date.now();
     lastChainLen = 0;
     lastHandRenderedNum = 0;
@@ -1278,6 +1301,7 @@ function returnToLobby() {
     currentRoomId = null;
     currentRoomData = null;
     selectedHandIdx = null;
+    localStorage.removeItem('domino_active_room');
     document.getElementById('summary-modal').classList.add('hidden');
     showView('viewLobby');
 }
