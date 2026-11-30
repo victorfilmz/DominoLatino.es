@@ -432,6 +432,13 @@
       </button>
 
       <div class="flex items-center gap-1.5">
+        <!-- Friends Button -->
+        <button id="btnOpenFriendsModal" title="Amigos e Invitaciones" class="relative h-9 px-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 flex items-center gap-1.5 text-sky-200 active:scale-95 transition-all">
+          <i class="fa-solid fa-user-group text-xs"></i>
+          <span id="friendsOnlineCount" class="font-display font-bold text-xs">0</span>
+          <span id="friends-badge-dot" class="hidden absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#110E0B]"></span>
+        </button>
+
         <button id="btnStreakInfo" title="Victorias acumuladas" class="h-9 px-2.5 rounded-xl bg-orange-500/10 border border-orange-400/20 flex items-center gap-1 active:scale-95 transition-transform">
           <svg class="w-4 h-4 text-orange-400 drop-shadow-[0_0_6px_rgba(251,146,60,0.6)]" viewBox="0 0 24 24" fill="currentColor">
             <path d="M13.5 2.2c.3 2.5-1.1 4.2-2.4 5.5C9.7 9.1 8.5 10.5 8.5 13c0 1.4.8 2.6 2 3.2-.3-.8-.2-1.8.5-2.6.6-.7 1.4-1.3 1.8-2.3.9 1.1 1.7 2.4 1.7 4 0 2.5-2 4.5-4.5 4.5S5.5 17.8 5.5 15.3c0-3.3 2.3-5.8 4.4-7.9 1.5-1.5 3-3.1 3.6-5.2z"/>
@@ -822,12 +829,15 @@
       <div id="waitCode" class="font-display font-black text-3xl tracking-[0.22em] text-gold-300">------</div>
       <p id="waitMeta" class="text-xs text-stone-300 font-medium">2 vs 2 • Meta 200 pts</p>
 
-      <div class="grid grid-cols-2 gap-2.5 pt-2">
+      <div class="grid grid-cols-3 gap-2 pt-2">
         <button id="btnCopyCode" class="btn-3d-dark py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5">
-          <i class="fa-regular fa-copy text-gold-300"></i> Copiar Código
+          <i class="fa-regular fa-copy text-gold-300"></i> Código
+        </button>
+        <button id="btnInviteFriendInWait" class="btn-3d-dark py-2.5 rounded-xl font-bold text-xs text-sky-300 border-sky-400/30 flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-user-plus"></i> Amigos
         </button>
         <button id="btnShareWhatsApp" class="btn-3d-emerald py-2.5 rounded-xl font-display font-extrabold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5">
-          <i class="fa-brands fa-whatsapp text-sm"></i> Invitar
+          <i class="fa-brands fa-whatsapp text-sm"></i> WhatsApp
         </button>
       </div>
     </header>
@@ -1109,15 +1119,118 @@
 
   </div>
 
-  <!-- MODAL EDITAR APODO -->
+  <!-- MODAL PERFIL Y LOGIN OPCIONAL CON GOOGLE -->
   <div id="modalNickname" class="hidden fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
     <div class="glass-card rounded-3xl max-w-sm w-full p-5 space-y-4 border border-gold-400/30">
-      <h3 class="font-display font-black text-lg text-white">Tu Apodo en DominoLatino</h3>
-      <input id="inputNickVal" type="text" maxlength="16" placeholder="Ej. ElCapicúaRD"
-        class="w-full bg-black/60 border border-gold-400/40 rounded-xl px-3.5 py-2.5 text-white font-bold text-sm outline-none" />
+      <div class="flex items-center justify-between">
+        <h3 class="font-display font-black text-lg text-white">Tu Perfil • DominoLatino</h3>
+        <button onclick="document.getElementById('modalNickname').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-stone-300 flex items-center justify-center">✕</button>
+      </div>
+
+      <!-- Estado de cuenta Google (Opcional) -->
+      <div id="googleAccountBox" class="rounded-2xl p-3.5 bg-white/[0.04] border border-white/10 space-y-2.5">
+        <div id="googleSignedOutUI" class="space-y-2.5">
+          <p class="text-[11px] text-stone-300 leading-relaxed">
+            Inicia sesión con <b class="text-white">Google</b> (opcional) para guardar tu ELO en la nube, usar tu foto y agregar amigos.
+          </p>
+          <button id="btnGoogleSignIn" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-stone-100 active:scale-[0.98] text-stone-900 font-bold text-xs flex items-center justify-center gap-2.5 shadow-md transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 01-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0012 24z"/>
+              <path fill="#FBBC05" d="M5.28 14.29a7.2 7.2 0 010-4.58v-3.1H1.28a12 12 0 000 10.78l4-3.1z"/>
+              <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 001.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"/>
+            </svg>
+            <span>Continuar con Google</span>
+          </button>
+        </div>
+
+        <div id="googleSignedInUI" class="hidden flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <img id="googleUserPhoto" src="" alt="" class="w-9 h-9 rounded-full border border-gold-400/50 object-cover hidden" />
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-emerald-300 flex items-center gap-1">
+                <i class="fa-solid fa-circle-check text-[10px]"></i> Conectado con Google
+              </div>
+              <div id="googleUserEmail" class="text-[10px] text-stone-400 truncate">usuario@gmail.com</div>
+            </div>
+          </div>
+          <button id="btnGoogleSignOut" class="btn-3d-dark text-[10px] font-bold text-rose-300 px-2.5 py-1.5 rounded-lg shrink-0">Salir</button>
+        </div>
+      </div>
+
+      <!-- Tu ID de Amigo -->
+      <div class="flex items-center justify-between bg-black/50 border border-gold-400/25 rounded-xl px-3 py-2">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-stone-400 font-bold">Tu Código de Amigo</div>
+          <div id="myFriendCodeDisplay" class="font-display font-black text-sm text-gold-300 tracking-wider">DL-0000</div>
+        </div>
+        <button id="btnCopyMyFriendCode" class="btn-3d-dark text-[11px] font-bold px-3 py-1.5 rounded-lg text-gold-200">
+          <i class="fa-regular fa-copy mr-1"></i> Copiar
+        </button>
+      </div>
+
+      <!-- Editar Apodo -->
+      <div>
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-stone-400 mb-1.5">Apodo en la Mesa</label>
+        <input id="inputNickVal" type="text" maxlength="16" placeholder="Ej. ElCapicúaRD"
+          class="w-full bg-black/60 border border-gold-400/40 rounded-xl px-3.5 py-2.5 text-white font-bold text-sm outline-none" />
+      </div>
+
       <div class="flex justify-end gap-2">
         <button onclick="document.getElementById('modalNickname').classList.add('hidden')" class="btn-3d-dark text-xs font-bold px-4 py-2.5 rounded-xl">Cancelar</button>
         <button id="btnSaveNick" class="btn-3d-gold text-xs font-display font-black px-5 py-2.5 rounded-xl uppercase">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL LISTA DE AMIGOS & AGREGAR AMIGOS -->
+  <div id="modalFriends" class="hidden fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl max-w-sm w-full p-5 space-y-4 border border-sky-400/30 max-h-[85dvh] flex flex-col">
+      <div class="flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="font-display font-black text-lg text-white">Amigos</h3>
+          <p class="text-[11px] text-stone-400">Agrega por código de amigo e invita directo a tu mesa</p>
+        </div>
+        <button onclick="document.getElementById('modalFriends').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 text-stone-300 flex items-center justify-center">✕</button>
+      </div>
+
+      <!-- Buscar / Agregar amigo por código -->
+      <form id="formAddFriend" class="flex items-center gap-2 shrink-0">
+        <input id="inputFriendCode" type="text" maxlength="10" placeholder="Código (ej. DL-4829)"
+          class="flex-1 bg-black/60 border border-sky-400/35 focus:border-sky-400 rounded-xl px-3 py-2 text-xs font-bold uppercase tracking-wider text-white placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-500 outline-none" />
+        <button type="submit" class="btn-3d-emerald px-3.5 py-2 rounded-xl font-display font-extrabold text-xs uppercase shrink-0">
+          + Agregar
+        </button>
+      </form>
+
+      <!-- Lista de Amigos -->
+      <div id="friendsListContainer" class="flex-1 overflow-y-auto no-scrollbar space-y-2 min-h-[140px]">
+        <div class="text-center py-8 text-xs text-stone-400">Aún no tienes amigos agregados.</div>
+      </div>
+
+      <!-- Tu código para compartir -->
+      <div class="shrink-0 pt-2 border-t border-white/10 flex items-center justify-between text-xs">
+        <span class="text-stone-400">Tu código: <b id="friendsModalMyCode" class="font-display text-gold-300">DL-0000</b></span>
+        <button id="btnCopyFriendCodeFooter" class="text-sky-300 font-bold hover:text-sky-200">Copiar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BANNER FLOTANTE DE INVITACIÓN A MESA EN TIEMPO REAL -->
+  <div id="inviteBanner" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[110] w-[92%] max-w-[390px] glass-card border-2 border-emerald-400/70 rounded-2xl p-3.5 shadow-[0_16px_45px_rgba(0,0,0,0.9)]">
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-envelope-open-text"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs font-black text-white truncate"><span id="inviteFromName">Amigo</span> te invita a jugar</div>
+          <div id="inviteRoomMeta" class="text-[11px] text-emerald-300 font-semibold">Mesa #------ • 2v2</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btnDeclineInvite" class="btn-3d-dark px-2.5 py-2 rounded-xl text-xs text-stone-300">✕</button>
+        <button id="btnAcceptInvite" class="btn-3d-emerald px-3.5 py-2 rounded-xl font-display font-black text-xs uppercase">Entrar</button>
       </div>
     </div>
   </div>

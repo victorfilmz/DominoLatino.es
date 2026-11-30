@@ -2,7 +2,9 @@
 // DominoLatino DO • Controlador Principal Multijugador (Lobby Bento + Mesa 2D Pro)
 // =====================================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {
+    getAuth, signInAnonymously, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {
     getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc,
     onSnapshot, collection
@@ -46,6 +48,10 @@ let boardEngine = null;
 let myProfile = {
     uid: '',
     displayName: localStorage.getItem('domino_nick') || `Tigre_${Math.floor(100 + Math.random() * 899)}`,
+    photoURL: '',
+    email: '',
+    friendCode: localStorage.getItem('domino_friend_code') || `DL-${Math.floor(1000 + Math.random() * 8999)}`,
+    friends: [], // array de UIDs
     elo1v1: 1200,
     elo2v2: 1200,
     wins: 0,
@@ -54,8 +60,11 @@ let myProfile = {
 };
 
 let allProfiles = [];
+let allPresenceMap = {};
 let allRooms = [];
 let allQueue = [];
+let activeIncomingInvite = null;
+let inviteUnsub = null;
 let roomFilter = 'all';
 let roomConfig = { mode: '2v2', points: '200', privacy: 'public' };
 
@@ -367,11 +376,243 @@ async function loadOrCreateProfile() {
 
 function renderProfileHeader() {
     const elo = Math.max(myProfile.elo1v1 || 1200, myProfile.elo2v2 || 1200);
-    document.getElementById('lobbyAvatar').textContent = getInitials(myProfile.displayName);
+    const avatarEl = document.getElementById('lobbyAvatar');
+    if (myProfile.photoURL) {
+        avatarEl.innerHTML = `<img src="${myProfile.photoURL}" alt="" class="w-full h-full rounded-full object-cover" />`;
+    } else {
+        avatarEl.textContent = getInitials(myProfile.displayName);
+    }
     document.getElementById('lobbyName').textContent = myProfile.displayName;
     document.getElementById('myEloBadge').textContent = elo;
     document.getElementById('myLeagueBadge').textContent = getLeagueName(elo);
     document.getElementById('myWinsBadge').textContent = myProfile.wins || 0;
+
+    // Código de amigo y estado Google
+    const fc = myProfile.friendCode || 'DL-0000';
+    localStorage.setItem('domino_friend_code', fc);
+    const fc1 = document.getElementById('myFriendCodeDisplay');
+    const fc2 = document.getElementById('friendsModalMyCode');
+    if (fc1) fc1.textContent = fc;
+    if (fc2) fc2.textContent = fc;
+
+    const isGoogle = currentUser && !currentUser.isAnonymous && Boolean(myProfile.email || currentUser.email);
+    const outUI = document.getElementById('googleSignedOutUI');
+    const inUI = document.getElementById('googleSignedInUI');
+    if (outUI && inUI) {
+        outUI.classList.toggle('hidden', isGoogle);
+        inUI.classList.toggle('hidden', !isGoogle);
+        if (isGoogle) {
+            document.getElementById('googleUserEmail').textContent = myProfile.email || currentUser.email || '';
+            const img = document.getElementById('googleUserPhoto');
+            if (myProfile.photoURL) {
+                img.src = myProfile.photoURL;
+                img.classList.remove('hidden');
+            } else {
+                img.classList.add('hidden');
+            }
+        }
+    }
+}
+
+async function loginWithGoogle() {
+    if (!auth) return showToast('Firebase Auth no disponible', 'gold');
+    try {
+        const provider = new GoogleAuthProvider();
+        const result = await signInWithPopup(auth, provider);
+        const user = result.user;
+        currentUser = user;
+
+        const ref = pubDoc('profiles', user.uid);
+        const snap = await getDoc(ref);
+        if (snap.exists()) {
+            myProfile = {
+                ...myProfile,
+                ...snap.data(),
+                uid: user.uid,
+                email: user.email || '',
+                photoURL: user.photoURL || snap.data().photoURL || ''
+            };
+        } else {
+            myProfile = {
+                ...myProfile,
+                uid: user.uid,
+                displayName: (user.displayName || myProfile.displayName).slice(0, 16),
+                email: user.email || '',
+                photoURL: user.photoURL || '',
+                updatedAt: Date.now()
+            };
+        }
+        await setDoc(ref, myProfile, { merge: true });
+        localStorage.setItem('domino_nick', myProfile.displayName);
+        renderProfileHeader();
+        listenMyInvites();
+        renderFriendsList();
+        showToast(`✓ ¡Bienvenido, ${myProfile.displayName}!`, 'emerald');
+    } catch (err) {
+        console.warn('Google Sign-In error:', err);
+        if (err.code === 'auth/unauthorized-domain') {
+            showToast('Autoriza este dominio en Firebase Authentication → Authorized domains', 'gold');
+        } else if (err.code === 'auth/operation-not-allowed') {
+            showToast('Activa el proveedor Google en Firebase Authentication', 'gold');
+        } else if (err.code !== 'auth/popup-closed-by-user') {
+            showToast('No se pudo iniciar sesión con Google', 'gold');
+        }
+    }
+}
+
+async function logoutGoogle() {
+    if (!auth) return;
+    try {
+        await signOut(auth);
+        let localUid = localStorage.getItem('domino_client_uid') || ('usr_' + Math.random().toString(36).substring(2, 10));
+        localStorage.setItem('domino_client_uid', localUid);
+        currentUser = { uid: localUid, isAnonymous: true };
+        myProfile.email = '';
+        myProfile.photoURL = '';
+        await loadOrCreateProfile();
+        listenMyInvites();
+        renderFriendsList();
+        showToast('Sesión cerrada. Sigues jugando como invitado.', 'gold');
+    } catch (e) {}
+}
+
+function listenMyInvites() {
+    if (inviteUnsub) inviteUnsub();
+    if (!db || !currentUser) return;
+    inviteUnsub = onSnapshot(pubDoc('invites', currentUser.uid), (snap) => {
+        if (!snap.exists()) {
+            document.getElementById('inviteBanner').classList.add('hidden');
+            activeIncomingInvite = null;
+            return;
+        }
+        const inv = snap.data();
+        if (!inv || (Date.now() - (inv.ts || 0)) > 120000 || inv.roomId === currentRoomId) {
+            document.getElementById('inviteBanner').classList.add('hidden');
+            return;
+        }
+        activeIncomingInvite = inv;
+        document.getElementById('inviteFromName').textContent = inv.fromName || 'Un amigo';
+        document.getElementById('inviteRoomMeta').textContent = `Mesa #${inv.roomId} • ${(inv.mode || '2v2').toUpperCase()}`;
+        document.getElementById('inviteBanner').classList.remove('hidden');
+        audio.playTick();
+    }, () => {});
+}
+
+async function addFriendByCode(rawCode) {
+    const code = (rawCode || '').trim().toUpperCase();
+    if (!code || code.length < 4) return showToast('Ingresa un código válido (ej. DL-4829)', 'gold');
+    if (code === myProfile.friendCode) return showToast('Ese es tu propio código de amigo', 'gold');
+
+    const target = allProfiles.find(p => (p.friendCode || '').toUpperCase() === code || (p.displayName || '').toUpperCase() === code);
+    if (!target) return showToast(`No se encontró ningún jugador con "${code}"`, 'gold');
+
+    const friends = Array.isArray(myProfile.friends) ? [...myProfile.friends] : [];
+    if (friends.includes(target.uid)) return showToast(`${target.displayName} ya está en tu lista`, 'gold');
+
+    friends.push(target.uid);
+    myProfile.friends = friends;
+    await setDoc(pubDoc('profiles', currentUser.uid), { friends, updatedAt: Date.now() }, { merge: true });
+    renderFriendsList();
+    showToast(`✓ ${target.displayName} agregado a tus amigos`, 'emerald');
+}
+
+window.inviteFriendToRoom = async function (friendUid, friendName) {
+    if (!db || !currentUser) return;
+    let targetRoomId = currentRoomId;
+    let targetMode = currentRoomData?.mode || '2v2';
+
+    // Si no está en una sala todavía, crea una sala privada rápida automáticamente
+    if (!targetRoomId) {
+        const code = generateRoomCode();
+        const payload = buildRoomPayload({
+            roomId: code,
+            hostUid: currentUser.uid,
+            hostName: myProfile.displayName,
+            mode: '1v1',
+            targetScore: 100,
+            ruleset: 'casual',
+            visibility: 'private'
+        });
+        await setDoc(pubDoc('rooms', code), payload);
+        targetRoomId = code;
+        targetMode = '1v1';
+        document.getElementById('modalFriends').classList.add('hidden');
+        await openRoomRealtime(code);
+    }
+
+    await setDoc(pubDoc('invites', friendUid), {
+        fromUid: currentUser.uid,
+        fromName: myProfile.displayName,
+        roomId: targetRoomId,
+        mode: targetMode,
+        ts: Date.now()
+    });
+    showToast(`📨 Invitación enviada a ${friendName}`, 'emerald');
+};
+
+window.removeFriend = async function (friendUid) {
+    const friends = (myProfile.friends || []).filter(id => id !== friendUid);
+    myProfile.friends = friends;
+    await setDoc(pubDoc('profiles', currentUser.uid), { friends, updatedAt: Date.now() }, { merge: true });
+    renderFriendsList();
+    showToast('Amigo eliminado de tu lista', 'gold');
+};
+
+function renderFriendsList() {
+    const container = document.getElementById('friendsListContainer');
+    const countEl = document.getElementById('friendsOnlineCount');
+    const dotEl = document.getElementById('friends-badge-dot');
+    if (!container) return;
+
+    const friendIds = Array.isArray(myProfile.friends) ? myProfile.friends : [];
+    const now = Date.now();
+    let onlineFriends = 0;
+
+    const friendsData = friendIds.map(uid => {
+        const prof = allProfiles.find(p => p.uid === uid) || { uid, displayName: 'Jugador', elo1v1: 1200 };
+        const lastSeen = allPresenceMap[uid] || 0;
+        const isOnline = (now - lastSeen) < 45000;
+        if (isOnline) onlineFriends++;
+        return { ...prof, isOnline };
+    }).sort((a, b) => Number(b.isOnline) - Number(a.isOnline));
+
+    if (countEl) countEl.textContent = onlineFriends;
+    if (dotEl) dotEl.classList.toggle('hidden', onlineFriends === 0);
+
+    if (friendsData.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-xs text-stone-400">Aún no tienes amigos agregados.<br>Pide su código <b>DL-XXXX</b> o apodo y agrégalo arriba.</div>`;
+        return;
+    }
+
+    container.innerHTML = friendsData.map(f => {
+        const elo = Math.max(f.elo1v1 || 1200, f.elo2v2 || 1200);
+        const safeName = (f.displayName || 'Amigo').replace(/'/g, '');
+        return `
+        <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="relative shrink-0">
+              <div class="w-9 h-9 rounded-full bg-gold-500/20 border border-gold-400/35 flex items-center justify-center font-display font-bold text-xs text-gold-300 overflow-hidden">
+                ${f.photoURL ? `<img src="${f.photoURL}" class="w-full h-full object-cover" />` : getInitials(f.displayName)}
+              </div>
+              <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#14110E] ${f.isOnline ? 'bg-emerald-400' : 'bg-stone-600'}"></span>
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-white truncate">${f.displayName}</div>
+              <div class="text-[10px] ${f.isOnline ? 'text-emerald-300' : 'text-stone-400'} font-medium">
+                ${f.isOnline ? 'En línea' : 'Desconectado'} • ELO ${elo}
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="window.inviteFriendToRoom('${f.uid}', '${safeName}')" class="btn-3d-emerald px-2.5 py-1.5 rounded-lg font-display font-extrabold text-[11px] uppercase">
+              Invitar
+            </button>
+            <button onclick="window.removeFriend('${f.uid}')" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-rose-500/20 text-stone-400 hover:text-rose-300 text-xs flex items-center justify-center" title="Eliminar">
+              ✕
+            </button>
+          </div>
+        </div>`;
+    }).join('');
 }
 
 function startPresenceHeartbeat() {
@@ -393,11 +634,16 @@ function startGlobalListeners() {
     onSnapshot(pubCol('presence'), (snap) => {
         const now = Date.now();
         let active = 0;
+        allPresenceMap = {};
         snap.forEach(d => {
             const data = d.data();
-            if (data && (now - (data.lastSeen || 0)) < 45000) active++;
+            if (data) {
+                allPresenceMap[d.id] = data.lastSeen || 0;
+                if ((now - (data.lastSeen || 0)) < 45000) active++;
+            }
         });
         document.getElementById('onlineCount').textContent = Math.max(1, active);
+        renderFriendsList();
     }, () => {});
 
     onSnapshot(pubCol('profiles'), (snap) => {
@@ -411,7 +657,10 @@ function startGlobalListeners() {
             }
         });
         renderRanking();
+        renderFriendsList();
     }, () => {});
+
+    listenMyInvites();
 
     onSnapshot(pubCol('rooms'), (snap) => {
         allRooms = [];
@@ -1597,6 +1846,48 @@ document.getElementById('formQuickJoin').addEventListener('submit', (e) => {
 document.getElementById('btnOpenNicknameModal').addEventListener('click', () => {
     document.getElementById('inputNickVal').value = myProfile.displayName;
     document.getElementById('modalNickname').classList.remove('hidden');
+});
+
+document.getElementById('btnGoogleSignIn').addEventListener('click', loginWithGoogle);
+document.getElementById('btnGoogleSignOut').addEventListener('click', logoutGoogle);
+
+document.getElementById('btnCopyMyFriendCode').addEventListener('click', () => {
+    copyToClipboard(myProfile.friendCode, 'Código de amigo copiado');
+});
+document.getElementById('btnCopyFriendCodeFooter').addEventListener('click', () => {
+    copyToClipboard(myProfile.friendCode, 'Código de amigo copiado');
+});
+
+document.getElementById('btnOpenFriendsModal').addEventListener('click', () => {
+    renderFriendsList();
+    document.getElementById('modalFriends').classList.remove('hidden');
+});
+document.getElementById('btnInviteFriendInWait').addEventListener('click', () => {
+    renderFriendsList();
+    document.getElementById('modalFriends').classList.remove('hidden');
+});
+
+document.getElementById('formAddFriend').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('inputFriendCode');
+    await addFriendByCode(inp.value);
+    inp.value = '';
+});
+
+document.getElementById('btnDeclineInvite').addEventListener('click', async () => {
+    document.getElementById('inviteBanner').classList.add('hidden');
+    if (db && currentUser) await deleteDoc(pubDoc('invites', currentUser.uid)).catch(() => {});
+    activeIncomingInvite = null;
+});
+
+document.getElementById('btnAcceptInvite').addEventListener('click', async () => {
+    const inv = activeIncomingInvite;
+    document.getElementById('inviteBanner').classList.add('hidden');
+    if (db && currentUser) await deleteDoc(pubDoc('invites', currentUser.uid)).catch(() => {});
+    activeIncomingInvite = null;
+    if (inv && inv.roomId) {
+        await joinRoomById(inv.roomId);
+    }
 });
 
 document.getElementById('btnSaveNick').addEventListener('click', async () => {
