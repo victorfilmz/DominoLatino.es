@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Reglas para DominoLatino (Multijugador entre personas reales)
+    match /artifacts/{appId}/public/data {
+
+      // 1. Presencia de jugadores en línea
+      match /presence/{userId} {
+        allow read: if request.auth != null;
+        allow write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // 2. Perfiles y ELO de jugadores
+      match /profiles/{userId} {
+        allow read: if request.auth != null;
+        allow write: if request.auth != null && (request.auth.uid == userId || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['elo1v1', 'elo2v2', 'wins', 'losses']));
+      }
+
+      // 3. Cola de búsqueda rápida (Matchmaking)
+      match /matchmakingQueue/{userId} {
+        allow read: if request.auth != null;
+        allow write: if request.auth != null;
+        allow delete: if request.auth != null;
+      }
+
+      // 4. Mesas de juego en tiempo real (1v1 y 2v2)
+      match /rooms/{roomId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null;
+        allow update: if request.auth != null;
+        allow delete: if request.auth != null && (resource.data.hostUid == request.auth.uid || resource.data.players.size() == 0);
+      }
+
+      // 5. Torneos eliminatorios
+      match /tournaments/{tourneyId} {
+        allow read: if request.auth != null;
+        allow write: if request.auth != null;
+      }
+    }
+  }
+}
