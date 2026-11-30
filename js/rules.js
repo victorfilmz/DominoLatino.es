@@ -1,5 +1,5 @@
 // =====================================================================
-// DominoLatino.es — Motor de Reglas del Dominó Dominicano y ELO
+// DominoLatino.es — Motor de Reglas del Dominó (Sin Puntos Extra) y ELO
 // =====================================================================
 
 export function generateDeck() {
@@ -92,74 +92,43 @@ export function getPlayableSides(tile, room) {
     return sides;
 }
 
-export function awardTeamScore(room, seatIndex, pts) {
-    const isTeamA = room.mode === '2v2' ? (seatIndex === 0 || seatIndex === 2) : (seatIndex === 0);
-    if (isTeamA) room.scores.teamA += pts;
-    else room.scores.teamB += pts;
-}
-
-export function resolveRoundState(room, reason, actorSeat, isCapicua) {
-    const isCasual = room.ruleset === 'casual';
+export function resolveRoundState(room, reason, actorSeat) {
     const is2v2 = room.mode === '2v2';
     const pPts = room.players.map(p => handPoints(p.hand));
 
     const sumA = is2v2 ? (pPts[0] + pPts[2]) : pPts[0];
     const sumB = is2v2 ? (pPts[1] + pPts[3]) : pPts[1];
+    const totalTablePips = sumA + sumB;
 
-    let winTeam = null;
     let nextStarter = actorSeat;
-    let basePts = 0;
-    let bonusPts = 0;
-    let carryover = room.carryoverPoints || 0;
     let title = '';
     let subtitle = '';
     let breakdown = '';
 
     if (reason === 'domino') {
-        winTeam = (is2v2 ? (actorSeat === 0 || actorSeat === 2) : actorSeat === 0) ? 'teamA' : 'teamB';
-        basePts = isCasual ? (winTeam === 'teamA' ? sumB : sumA) : (sumA + sumB);
-        if (isCapicua && isCasual) bonusPts += 25;
-        const total = basePts + bonusPts + carryover;
-        room.carryoverPoints = 0;
+        const winTeam = (is2v2 ? (actorSeat === 0 || actorSeat === 2) : actorSeat === 0) ? 'teamA' : 'teamB';
+        if (winTeam === 'teamA') room.scores.teamA += totalTablePips;
+        else room.scores.teamB += totalTablePips;
 
-        if (winTeam === 'teamA') room.scores.teamA += total;
-        else room.scores.teamB += total;
-
-        title = isCapicua ? '🔥 ¡DOMINÓ CAPICÚA! 🔥' : '¡DOMINÓ!';
-        subtitle = `${room.players[actorSeat].displayName} gana la mano (+${total} pts)`;
-        breakdown = `Pintas: +${basePts}${bonusPts ? ` • Capicúa: +${bonusPts}` : ''}${carryover ? ` • Pozo Mano Ahogada: +${carryover}` : ''}`;
+        title = '🏆 ¡DOMINÓ!';
+        subtitle = `${room.players[actorSeat].displayName} cierra la mano (+${totalTablePips} pts)`;
+        breakdown = `Puntos en mesa sumados: +${totalTablePips} pts`;
     } else {
-        title = '🔒 ¡JUEGO TRANCADO! 🔒';
+        title = '🔒 ¡JUEGO TRANCADO!';
         if (sumA < sumB) {
-            winTeam = 'teamA';
             nextStarter = 0;
-            basePts = isCasual ? sumB : (sumA + sumB);
-            const total = basePts + carryover;
-            room.carryoverPoints = 0;
-            room.scores.teamA += total;
-            subtitle = `Equipo A gana el tranque (${sumA} vs ${sumB} pts) -> +${total} pts`;
-            breakdown = `Pintas sumadas: +${basePts}${carryover ? ` • Pozo Mano Ahogada: +${carryover}` : ''}`;
+            room.scores.teamA += totalTablePips;
+            subtitle = `Equipo A gana el tranque (${sumA} vs ${sumB} pts)`;
+            breakdown = `Puntos en mesa sumados: +${totalTablePips} pts`;
         } else if (sumB < sumA) {
-            winTeam = 'teamB';
             nextStarter = 1;
-            basePts = isCasual ? sumA : (sumA + sumB);
-            const total = basePts + carryover;
-            room.carryoverPoints = 0;
-            room.scores.teamB += total;
-            subtitle = `Equipo B gana el tranque (${sumB} vs ${sumA} pts) -> +${total} pts`;
-            breakdown = `Pintas sumadas: +${basePts}${carryover ? ` • Pozo Mano Ahogada: +${carryover}` : ''}`;
+            room.scores.teamB += totalTablePips;
+            subtitle = `Equipo B gana el tranque (${sumB} vs ${sumA} pts)`;
+            breakdown = `Puntos en mesa sumados: +${totalTablePips} pts`;
         } else {
-            winTeam = 'tie';
             nextStarter = room.starterSeat;
-            if (isCasual) {
-                const pool = sumA + sumB;
-                room.carryoverPoints = (room.carryoverPoints || 0) + pool;
-                subtitle = `Empate exacto (${sumA} vs ${sumB}). ¡Mano Ahogada!`;
-                breakdown = `Se acumulan +${pool} pts para el ganador de la próxima mano.`;
-            } else {
-                subtitle = `Empate exacto (${sumA} vs ${sumB}) en Tranque FDD (0 pts).`;
-                breakdown = 'Modo Formal FDD: no se acumula pozo.';
-            }
+            subtitle = `Empate en el tranque (${sumA} vs ${sumB} pts)`;
+            breakdown = 'Nadie suma puntos en esta mano';
         }
     }
 
@@ -169,7 +138,7 @@ export function resolveRoundState(room, reason, actorSeat, isCapicua) {
     room.status = matchOver ? 'game_over' : 'round_over';
     room.starterSeat = nextStarter;
     room.roundSummary = {
-        title: matchOver ? '🏆 ¡PARTIDA FINALIZADA! 🏆' : title,
+        title: matchOver ? '👑 FIN DE PARTIDA' : title,
         subtitle,
         breakdown,
         matchOver,

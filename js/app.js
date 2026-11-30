@@ -12,7 +12,7 @@ import { DominoAudioEngine } from "./audio.js";
 import { buildHandTileHTML, DominoBoardEngine } from "./board.js";
 import {
     handPoints, calculateEloDelta, generateRoomCode,
-    dealHandIntoRoom, getPlayableSides, awardTeamScore, resolveRoundState
+    dealHandIntoRoom, getPlayableSides, resolveRoundState
 } from "./rules.js";
 
 const FIREBASE_CONFIG = {
@@ -1299,10 +1299,6 @@ async function playTileAction(tileId, chosenSide, originScreen = null) {
     me.hand.splice(tileIdx, 1);
     selectedHandIdx = null;
 
-    const prevL = room.leftEnd;
-    const prevR = room.rightEnd;
-    let isCapicua = false;
-
     if (side === 'root') {
         room.leftEnd = tile.a;
         room.rightEnd = tile.b;
@@ -1310,17 +1306,11 @@ async function playTileAction(tileId, chosenSide, originScreen = null) {
     } else if (side === 'left') {
         const matchVal = room.leftEnd;
         const outVal = tile.a === matchVal ? tile.b : tile.a;
-        if (me.hand.length === 0 && tile.a !== tile.b && prevL !== null && prevR !== null) {
-            if ((tile.a === prevL && tile.b === prevR) || (tile.b === prevL && tile.a === prevR)) isCapicua = true;
-        }
         room.leftEnd = outVal;
         room.boardChain.push({ a: tile.a, b: tile.b, side: 'left', inVal: matchVal, outVal, isDouble: tile.a === tile.b, playedBy: mySeat });
     } else if (side === 'right') {
         const matchVal = room.rightEnd;
         const outVal = tile.a === matchVal ? tile.b : tile.a;
-        if (me.hand.length === 0 && tile.a !== tile.b && prevL !== null && prevR !== null) {
-            if ((tile.a === prevL && tile.b === prevR) || (tile.b === prevL && tile.a === prevR)) isCapicua = true;
-        }
         room.rightEnd = outVal;
         room.boardChain.push({ a: tile.a, b: tile.b, side: 'right', inVal: matchVal, outVal, isDouble: tile.a === tile.b, playedBy: mySeat });
     }
@@ -1342,10 +1332,8 @@ async function playTileAction(tileId, chosenSide, originScreen = null) {
         audio.playSnap(tile.a === tile.b);
     }
 
-    if (isCapicua) showBanner('✨ ¡CAPICÚA! +25 ✨', `${me.displayName} cierra por ambas puntas`, 'capicua');
-
     if (me.hand.length === 0) {
-        resolveRoundState(room, 'domino', mySeat, isCapicua);
+        resolveRoundState(room, 'domino', mySeat);
         await setDoc(pubDoc('rooms', room.roomId), room);
         return;
     }
@@ -1354,7 +1342,7 @@ async function playTileAction(tileId, chosenSide, originScreen = null) {
     const trancado = pozoEmpty && room.players.every(p => p.hand.every(t => getPlayableSides(t, room).length === 0));
     if (trancado) {
         showBanner('🔒 ¡TRANQUE!', 'Mesa cerrada • Contando puntos', 'gold');
-        resolveRoundState(room, 'trancado', mySeat, false);
+        resolveRoundState(room, 'trancado', mySeat);
         await setDoc(pubDoc('rooms', room.roomId), room);
         return;
     }
@@ -1391,27 +1379,13 @@ async function passTurnAction() {
 
     audio.playKnock();
     room.consecutivePasses = (room.consecutivePasses || 0) + 1;
+    showBanner('TOC TOC • PASO', `${room.players[mySeat].displayName} pasa turno`, 'gold');
 
-    if (room.ruleset === 'casual' && room.boardChain.length > 0) {
-        const lastMover = room.boardChain[room.boardChain.length - 1].playedBy;
-        const sameTeam = room.mode === '2v2' ? (lastMover % 2 === mySeat % 2) : (lastMover === mySeat);
-        if (room.boardChain.length === 1 && room.consecutivePasses === 1 && !sameTeam) {
-            awardTeamScore(room, lastMover, 10);
-            showBanner('💧 ¡AGUA DE SALIDA! +10', 'Bono Dominó Dominicano', 'emerald');
-        }
-        if (room.mode === '2v2' && room.consecutivePasses === 3) {
-            awardTeamScore(room, lastMover, 25);
-            showBanner('⚡ ¡PASO CORRIDO! +25', 'Los 3 rivales pasaron', 'emerald');
-        }
-    } else {
-        showBanner('TOC TOC • PASO', `${room.players[mySeat].displayName} pasa turno`, 'gold');
-    }
-
-    room.lastChat = { seat: mySeat, text: '✊ ¡Paso!', ts: Date.now() };
+    room.lastChat = { seat: mySeat, text: '¡Paso! ✋', ts: Date.now() };
     room.updatedAt = Date.now();
 
     if (room.consecutivePasses >= room.maxPlayers) {
-        resolveRoundState(room, 'trancado', mySeat, false);
+        resolveRoundState(room, 'trancado', mySeat);
         await setDoc(pubDoc('rooms', room.roomId), room);
         return;
     }
