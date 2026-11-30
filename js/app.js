@@ -1095,15 +1095,17 @@ function renderRanking() {
     const listEl = document.getElementById('ranking-list');
     if (!podiumEl || !listEl) return;
 
-    const sorted = [...allProfiles].sort((a, b) => {
+    // Solo jugadores registrados con Google/Gmail aparecen en el Ranking oficial de ELO
+    const rankedProfiles = allProfiles.filter(p => Boolean(p.email));
+    const sorted = [...rankedProfiles].sort((a, b) => {
         const ea = Math.max(a.elo1v1 || 1200, a.elo2v2 || 1200);
         const eb = Math.max(b.elo1v1 || 1200, b.elo2v2 || 1200);
         return eb - ea;
     });
 
-    const p1 = sorted[0] || { displayName: 'ElCapicúa', elo1v1: 1500 };
-    const p2 = sorted[1] || { displayName: 'JuanM_RD', elo1v1: 1400 };
-    const p3 = sorted[2] || { displayName: 'LaChama08', elo1v1: 1350 };
+    const p1 = sorted[0] || { displayName: 'Vacante', elo1v1: 1200 };
+    const p2 = sorted[1] || { displayName: 'Vacante', elo1v1: 1200 };
+    const p3 = sorted[2] || { displayName: 'Vacante', elo1v1: 1200 };
     const getElo = p => Math.max(p.elo1v1 || 1200, p.elo2v2 || 1200);
 
     podiumEl.innerHTML = `
@@ -1876,6 +1878,13 @@ async function nextHandOrRematch() {
 async function updateMyEloAfterMatch(room, mySeat) {
     if (lastEloRoomId === room.roomId || !room.roundSummary?.winningTeamFinal) return;
     lastEloRoomId = room.roomId;
+
+    // Solo guardar ELO si el jugador inició sesión con Google/Gmail
+    const isGoogleUser = currentUser && !currentUser.isAnonymous && Boolean(currentUser.email || myProfile.email);
+    if (!isGoogleUser) {
+        showToast('Inicia sesión con Google para guardar tu ELO en el Ranking', 'gold');
+        return;
+    }
 
     const isMyTeamA = room.mode === '2v2' ? (mySeat === 0 || mySeat === 2) : (mySeat === 0);
     const iWon = (isMyTeamA && room.roundSummary.winningTeamFinal === 'teamA') || (!isMyTeamA && room.roundSummary.winningTeamFinal === 'teamB');
