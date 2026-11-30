@@ -579,10 +579,17 @@
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // Configuración por defecto o cargada de localStorage
-        let activeFirebaseConfig = null;
+        let activeFirebaseConfig = {
+            apiKey: "AIzaSyBx4Yx-gw8uato5e-hbwO7Y9iqZRdx3Wrg",
+            authDomain: "dominolatino.firebaseapp.com",
+            projectId: "dominolatino",
+            storageBucket: "dominolatino.firebasestorage.app",
+            messagingSenderId: "115535110129",
+            appId: "1:115535110129:web:dominolatino"
+        };
         try {
             const saved = localStorage.getItem('domino_fb_config');
-            if (saved) activeFirebaseConfig = JSON.parse(saved);
+            if (saved) activeFirebaseConfig = { ...activeFirebaseConfig, ...JSON.parse(saved) };
         } catch (e) {}
 
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'dominolatino-es';
