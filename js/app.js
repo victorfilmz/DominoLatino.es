@@ -3,7 +3,8 @@
 // =====================================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import {
-    getAuth, signInAnonymously, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged
+    getAuth, signInAnonymously, GoogleAuthProvider, signInWithPopup, signOut,
+    onAuthStateChanged, setPersistence, browserLocalPersistence
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {
     getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc,
@@ -336,17 +337,75 @@ async function initApp() {
         auth = getAuth(app);
         db = getFirestore(app);
 
+        // Garantizar persistencia local de la sesión de Google al recargar o reabrir la PWA
+        try {
+            await setPersistence(auth, browserLocalPersistence);
+        } catch (err) {
+            console.warn('Auth persistence warning:', err);
+        }
+
         let localUid = localStorage.getItem('domino_client_uid');
         if (!localUid) {
             localUid = 'usr_' + Math.random().toString(36).substring(2, 10);
             localStorage.setItem('domino_client_uid', localUid);
         }
 
-        try {
-            const cred = await signInAnonymously(auth);
-            currentUser = cred.user;
-        } catch (err) {
-            currentUser = { uid: localUid, isAnonymous: true };
+        // Esperar primero a que Firebase restaure cualquier sesión Google persistida
+        const restoredUser = await new Promise((resolve) => {
+            const unsub = onAuthStateChanged(auth, (u) => {
+                unsub();
+                resolve(u);
+            });
+        });
+
+        if (restoredUser) {
+            currentUser = restoredUser;
+            if (!restoredUser.isAnonymous) {
+                if (restoredUser.email) myProfile.email = restoredUser.email;
+                if (restoredUser.photoURL) myProfile.photoURL = restoredUser.photoURL;
+                if (restoredUser.displayName && !localStorage.getItem('domino_nick')) {
+                    myProfile.displayName = restoredUser.displayName;
+                }
+            }
+        } else {
+            try {
+                const cred = await signInAnonymously(auth);
+                currentUser = cred.user;
+            } catch (err) {
+                currentUser = { uid: localUid, isAnonymous: true };
+            }
+        }
+
+        // Registrar Service Worker para PWA instalable
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('./sw.js').catch((err) => {
+                console.warn('SW register warning:', err);
+            });
+        }
+
+        // Capturar prompt de instalación PWA (Android / Desktop Chrome / Edge)
+        let deferredInstallPrompt = null;
+        const btnInstallPWA = document.getElementById('btnInstallPWA');
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            if (btnInstallPWA) {
+                btnInstallPWA.classList.remove('hidden');
+                btnInstallPWA.classList.add('inline-flex');
+            }
+        });
+        if (btnInstallPWA) {
+            btnInstallPWA.addEventListener('click', async () => {
+                if (!deferredInstallPrompt) return;
+                deferredInstallPrompt.prompt();
+                const choice = await deferredInstallPrompt.userChoice;
+                if (choice.outcome === 'accepted') {
+                    showToast('✓ DominoLatino instalado en tu pantalla de inicio', 'emerald');
+                }
+                deferredInstallPrompt = null;
+                btnInstallPWA.classList.add('hidden');
+                btnInstallPWA.classList.remove('inline-flex');
+            });
         }
 
         await loadOrCreateProfile();

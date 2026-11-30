@@ -1,18 +1,38 @@
 {
-  "name": "DominoLatino.es — Dominó Online 100% Real",
+  "id": "/",
+  "name": "DominoLatino — Dominó Online 100% Real",
   "short_name": "DominoLatino",
   "description": "Dominó Dominicano y Latino multijugador en vivo. 100% personas reales, cero bots.",
-  "start_url": "./index.html",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#090402",
-  "theme_color": "#0d0704",
+  "theme_color": "#0b3522",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='110' fill='%230d3f28'/%3E%3Crect x='146' y='76' width='220' height='360' rx='30' fill='%23faf3e3' stroke='%23cda250' stroke-width='16'/%3E%3Cline x1='170' y1='256' x2='342' y2='256' stroke='%238c6928' stroke-width='10'/%3E%3Ccircle cx='256' cy='256' r='14' fill='%23cda250'/%3E%3Ccircle cx='212' cy='130' r='16' fill='%23171717'/%3E%3Ccircle cx='300' cy='130' r='16' fill='%23171717'/%3E%3Ccircle cx='212' cy='174' r='16' fill='%23171717'/%3E%3Ccircle cx='300' cy='174' r='16' fill='%23171717'/%3E%3Ccircle cx='212' cy='218' r='16' fill='%23171717'/%3E%3Ccircle cx='300' cy='218' r='16' fill='%23171717'/%3E%3Ccircle cx='212' cy='294' r='16' fill='%23171717'/%3E%3Ccircle cx='300' cy='294' r='16' fill='%23171717'/%3E%3Ccircle cx='212' cy='338' r='16' fill='%23171717'/%3E%3Ccircle cx='300' cy='338' r='16' fill='%23171717'/%3E%3Ccircle cx='212' cy='382' r='16' fill='%23171717'/%3E%3Ccircle cx='300' cy='382' r='16' fill='%23171717'/%3E%3C/svg%3E",
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
