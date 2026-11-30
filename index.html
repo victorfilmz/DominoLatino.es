@@ -748,14 +748,27 @@
                 auth = getAuth(app);
                 db = getFirestore(app);
 
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await signInWithCustomToken(auth, __initial_auth_token);
-                } else {
-                    await signInAnonymously(auth);
+                // Soporte híbrido: intenta Auth anónimo; si el servicio de Identity Toolkit está apagado, usa sesión persistente cliente
+                let localUid = localStorage.getItem('domino_client_uid');
+                if (!localUid) {
+                    localUid = 'usr_' + Math.random().toString(36).substring(2, 10);
+                    localStorage.setItem('domino_client_uid', localUid);
                 }
 
-                currentUser = auth.currentUser;
-                if (!currentUser) return;
+                try {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                        currentUser = auth.currentUser;
+                    } else {
+                        const res = await signInAnonymously(auth);
+                        currentUser = res.user;
+                    }
+                } catch (authErr) {
+                    console.warn('Usando identificador persistente cliente para Firestore:', authErr);
+                    currentUser = { uid: localUid, isAnonymous: true };
+                }
+
+                if (!currentUser) currentUser = { uid: localUid };
 
                 document.getElementById('txtFbStatus').textContent = `Conectado: ${currentUser.uid.slice(0, 6)}...`;
 

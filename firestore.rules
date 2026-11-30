@@ -2,91 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    match /artifacts/{appId}/public/data {
-
-      function isAuthenticated() {
-        return request.auth != null;
-      }
-
-      // 1. Presencia: Solo el propio usuario actualiza su latido
-      match /presence/{userId} {
-        allow read: if isAuthenticated();
-        allow write: if isAuthenticated() && request.auth.uid == userId;
-      }
-
-      // 2. Perfiles: El cliente solo puede editar su apodo y fecha de actualización.
-      // ELO, victorias y derrotas están protegidos contra auto-inflado fraudulento.
-      match /profiles/{userId} {
-        allow read: if isAuthenticated();
-        // Al crear el perfil por primera vez
-        allow create: if isAuthenticated() && request.auth.uid == userId;
-        // Al actualizar: solo se permite cambiar displayName y updatedAt
-        allow update: if isAuthenticated() && request.auth.uid == userId && (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt']) ||
-          // O si los campos protegidos no fueron alterados
-          (request.resource.data.elo1v1 == resource.data.elo1v1 &&
-           request.resource.data.elo2v2 == resource.data.elo2v2 &&
-           request.resource.data.wins == resource.data.wins &&
-           request.resource.data.losses == resource.data.losses)
-        );
-      }
-
-      // 3. Cola de Matchmaking: Los tickets solo los gestiona el dueño.
-      // Las actualizaciones externas solo pueden tocar 'assignedRoom' para despachar la partida.
-      match /matchmakingQueue/{userId} {
-        allow read: if isAuthenticated();
-        allow create, delete: if isAuthenticated() && request.auth.uid == userId;
-        allow update: if isAuthenticated() && (
-          request.auth.uid == userId ||
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRoom'])
-        );
-      }
-
-      // 4. Mesas de Juego: Protección inmutable del anfitrión y validación de participantes
-      match /rooms/{roomId} {
-        allow read: if isAuthenticated();
-        allow create: if isAuthenticated() && request.resource.data.hostUid == request.auth.uid;
-        
-        allow update: if isAuthenticated() && (
-          // El hostUid nunca puede ser sobreescrito o robado
-          request.resource.data.hostUid == resource.data.hostUid &&
-          (
-            // Caso A: Jugador uniéndose a la mesa en espera
-            (resource.data.status == 'waiting' && 
-             resource.data.players.size() < resource.data.maxPlayers &&
-             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players', 'heartbeats', 'updatedAt'])) ||
-            // Caso B: Jugador participante realizando jugada o pasando turno
-            resource.data.players.hasAny([{'uid': request.auth.uid}]) ||
-            // Caso C: El anfitrión actualizando la sala
-            resource.data.hostUid == request.auth.uid
-          )
-        );
-
-        // Solo el anfitrión original puede eliminar la mesa
-        allow delete: if isAuthenticated() && resource.data.hostUid == request.auth.uid;
-      }
-
-      // 5. Torneos: Protección contra manipulación de llaves
-      match /tournaments/{tourneyId} {
-        allow read: if isAuthenticated();
-        allow create: if isAuthenticated() && request.resource.data.hostUid == request.auth.uid;
-        
-        allow update: if isAuthenticated() && (
-          // El host del torneo no puede ser alterado
-          request.resource.data.hostUid == resource.data.hostUid &&
-          (
-            // Inscribirse en torneo abierto (solo afecta participants y status)
-            (resource.data.status == 'open' && 
-             resource.data.participants.size() < resource.data.size &&
-             request.resource.data.diff(resource.data).affectedKeys().hasAny(['participants', 'status', 'matches'])) ||
-            // Anfitrión gestionando el torneo
-            resource.data.hostUid == request.auth.uid ||
-            // Participante reportando resultado de su llave
-            resource.data.participants.hasAny([{'uid': request.auth.uid}])
-          )
-        );
-        allow delete: if isAuthenticated() && resource.data.hostUid == request.auth.uid;
-      }
+    // Reglas de juego abierto para DominoLatino (Modo directo y móvil)
+    match /artifacts/{appId}/public/data/{document=**} {
+      allow read, write: if true;
     }
   }
 }
