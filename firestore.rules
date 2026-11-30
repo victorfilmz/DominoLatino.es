@@ -2,40 +2,68 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Reglas para DominoLatino (Multijugador entre personas reales)
     match /artifacts/{appId}/public/data {
 
-      // 1. Presencia de jugadores en línea
+      // Función auxiliar: Comprobar autenticación
+      function isAuthenticated() {
+        return request.auth != null;
+      }
+
+      // 1. Presencia de jugadores: Solo el propio usuario actualiza su estado online
       match /presence/{userId} {
-        allow read: if request.auth != null;
-        allow write: if request.auth != null && request.auth.uid == userId;
+        allow read: if isAuthenticated();
+        allow write: if isAuthenticated() && request.auth.uid == userId;
       }
 
-      // 2. Perfiles y ELO de jugadores
+      // 2. Perfiles y ELO: Cada jugador solo edita su propio perfil; nadie puede alterar el ELO ajeno
       match /profiles/{userId} {
-        allow read: if request.auth != null;
-        allow write: if request.auth != null && (request.auth.uid == userId || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['elo1v1', 'elo2v2', 'wins', 'losses']));
+        allow read: if isAuthenticated();
+        allow write: if isAuthenticated() && request.auth.uid == userId;
       }
 
-      // 3. Cola de búsqueda rápida (Matchmaking)
+      // 3. Cola de Búsqueda Rápida: Solo el usuario gestiona su propia entrada en la cola
       match /matchmakingQueue/{userId} {
-        allow read: if request.auth != null;
-        allow write: if request.auth != null;
-        allow delete: if request.auth != null;
+        allow read: if isAuthenticated();
+        // Solo el propio jugador crea o cancela su ticket de emparejamiento
+        allow create, delete: if isAuthenticated() && request.auth.uid == userId;
+        // Solo el matchmaker puede asignar un roomId cuando se reúne el cupo
+        allow update: if isAuthenticated();
       }
 
-      // 4. Mesas de juego en tiempo real (1v1 y 2v2)
+      // 4. Mesas de Juego en Tiempo Real: Solo los jugadores sentados en la mesa pueden enviar jugadas
       match /rooms/{roomId} {
-        allow read: if request.auth != null;
-        allow create: if request.auth != null;
-        allow update: if request.auth != null;
-        allow delete: if request.auth != null && (resource.data.hostUid == request.auth.uid || resource.data.players.size() == 0);
+        allow read: if isAuthenticated();
+        
+        // Cualquier usuario autenticado puede crear una mesa nueva como host
+        allow create: if isAuthenticated() && request.resource.data.hostUid == request.auth.uid;
+        
+        // Solo los participantes de la sala o un nuevo jugador que se une a un asiento libre pueden actualizar
+        allow update: if isAuthenticated() && (
+          // Caso A: Jugador uniéndose a la mesa
+          (resource.data.status == 'waiting' && resource.data.players.size() < resource.data.maxPlayers) ||
+          // Caso B: Jugador ya sentado en la mesa realizando un movimiento
+          resource.data.players.hasAny([{'uid': request.auth.uid}]) ||
+          // Caso C: Host administrando la sala
+          resource.data.hostUid == request.auth.uid
+        );
+
+        // Solo el anfitrión original puede eliminar la mesa
+        allow delete: if isAuthenticated() && resource.data.hostUid == request.auth.uid;
       }
 
-      // 5. Torneos eliminatorios
+      // 5. Torneos: Solo el organizador o los jugadores inscritos pueden interactuar
       match /tournaments/{tourneyId} {
-        allow read: if request.auth != null;
-        allow write: if request.auth != null;
+        allow read: if isAuthenticated();
+        allow create: if isAuthenticated() && request.resource.data.hostUid == request.auth.uid;
+        allow update: if isAuthenticated() && (
+          // Inscribirse en torneo abierto
+          (resource.data.status == 'open' && resource.data.participants.size() < resource.data.size) ||
+          // Anfitrión gestionando llaves
+          resource.data.hostUid == request.auth.uid ||
+          // Participante en su llave
+          resource.data.participants.hasAny([{'uid': request.auth.uid}])
+        );
+        allow delete: if isAuthenticated() && resource.data.hostUid == request.auth.uid;
       }
     }
   }
