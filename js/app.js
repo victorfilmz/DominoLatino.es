@@ -1,5 +1,5 @@
 // =====================================================================
-// DominoLatino.es — Controlador Principal Multijugador (Firebase Realtime)
+// DominoLatino DO • Controlador Principal Multijugador (Lobby Bento + Mesa 2D Pro)
 // =====================================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 import { DominoAudioEngine } from "./audio.js";
-import { createTileSVG, renderDominoBoard } from "./board.js";
+import { buildHandTileHTML, DominoBoardEngine } from "./board.js";
 import {
     handPoints, calculateEloDelta, generateRoomCode,
     dealHandIntoRoom, getPlayableSides, awardTeamScore, resolveRoundState
@@ -33,6 +33,14 @@ let currentUser = null;
 
 const pubCol = (name) => collection(db, 'artifacts', APP_ID, 'public', 'data', name);
 const pubDoc = (name, id) => doc(db, 'artifacts', APP_ID, 'public', 'data', name, id);
+
+// Ajustes de Mesa 2D Pro
+const tableSettings = {
+    felt: 'emerald',   // emerald | navy | wine
+    pipStyle: 'color', // color | classic
+};
+
+let boardEngine = null;
 
 // Estado global
 let myProfile = {
@@ -95,21 +103,11 @@ let roomUnsub = null;
 let shotClockTimer = null;
 let lastChatTs = 0;
 let lastChainLen = 0;
+let lastHandRenderedNum = 0;
 let lastEloRoomId = null;
 
-let useColoredPips = false;
-let pendingTileChoice = null;
-let localHandOrderIds = [];
-
-// Drag & Drop State
-const canvas = document.getElementById('dominoCanvas');
-const ctx = canvas.getContext('2d');
-const canvasBox = document.getElementById('canvasContainer');
-
-let dragState = {
-    active: false, tile: null, fromIdx: -1, startX: 0, startY: 0,
-    moved: false, validSides: [], hoveredSide: null, dropZones: [], sourceEl: null
-};
+let selectedHandIdx = null;
+let dragInfo = null;
 
 // =====================================================================
 // UTILIDADES UI & TOASTS
@@ -173,7 +171,9 @@ function showView(id) {
     ['viewLobby', 'viewWaiting', 'viewGame'].forEach(v => {
         document.getElementById(v).classList.toggle('hidden', v !== id);
     });
-    if (id === 'viewGame') setTimeout(resizeAndRenderBoard, 60);
+    if (id === 'viewGame' && boardEngine) {
+        setTimeout(() => boardEngine.resizeCanvas(true), 50);
+    }
 }
 
 // =====================================================================
@@ -268,9 +268,56 @@ window.toggleTournament = function (id) {
 };
 
 // =====================================================================
-// INICIALIZACIÓN FIREBASE
+// AJUSTES DE MESA 2D PRO (TAPETE & PIPS)
+// =====================================================================
+window.setFeltTheme = function (theme) {
+    tableSettings.felt = theme;
+    ['emerald', 'navy', 'wine'].forEach(t => {
+        const el = document.getElementById(`set-felt-${t}`);
+        if (!el) return;
+        el.className = t === theme
+            ? 'felt-opt py-2.5 px-2 rounded-xl text-xs font-bold border border-gold-400 bg-gold-500/15 text-white flex flex-col items-center gap-1'
+            : 'felt-opt py-2.5 px-2 rounded-xl text-xs font-bold border border-white/10 bg-white/[0.04] text-stone-300 flex flex-col items-center gap-1';
+    });
+    audio.playTick();
+};
+
+window.setPipStyle = function (style) {
+    tableSettings.pipStyle = style;
+    ['color', 'classic'].forEach(s => {
+        const el = document.getElementById(`set-pip-${s}`);
+        if (!el) return;
+        el.className = s === style
+            ? 'pip-opt py-2.5 rounded-xl text-xs font-bold border border-gold-400 bg-gold-500/15 text-gold-200'
+            : 'pip-opt py-2.5 rounded-xl text-xs font-bold border border-white/10 bg-white/[0.04] text-stone-300';
+    });
+    if (currentRoomData) renderHandTray(currentRoomData, getMySeat(currentRoomData), false);
+    audio.playTick();
+};
+
+// =====================================================================
+// INICIALIZACIÓN FIREBASE & BOARD ENGINE
 // =====================================================================
 async function initApp() {
+    const canvasEl = document.getElementById('board-canvas');
+    boardEngine = new DominoBoardEngine(canvasEl, tableSettings);
+    window.addEventListener('resize', () => boardEngine.resizeCanvas(false));
+
+    // Tocar un Ghost Dorado en el Canvas juega la ficha seleccionada en ese extremo
+    canvasEl.addEventListener('pointerdown', (e) => {
+        if (!currentRoomData || currentRoomData.status !== 'playing') return;
+        const mySeat = getMySeat(currentRoomData);
+        if (mySeat !== currentRoomData.turnSeat || selectedHandIdx === null) return;
+        const hand = currentRoomData.players[mySeat]?.hand || [];
+        const tile = hand[selectedHandIdx];
+        if (!tile) return;
+
+        const sideHit = boardEngine.detectGhostHit(e.clientX, e.clientY);
+        if (sideHit) {
+            playTileAction(tile.id, sideHit, { x: e.clientX, y: e.clientY });
+        }
+    });
+
     renderTournaments();
     startPromoCountdown();
 
@@ -390,7 +437,7 @@ function startGlobalListeners() {
 }
 
 // =====================================================================
-// BÚSQUEDA RÁPIDA (MODAL CON FICHA FLOTANTE Y SLOTS EN VIVO)
+// BÚSQUEDA RÁPIDA (MATCHMAKING)
 // =====================================================================
 function renderMatchmakingSlots(filled, total) {
     const container = document.getElementById('mm-slots');
@@ -726,11 +773,9 @@ function renderRanking() {
     const p1 = sorted[0] || { displayName: 'ElCapicúa', elo1v1: 1500 };
     const p2 = sorted[1] || { displayName: 'JuanM_RD', elo1v1: 1400 };
     const p3 = sorted[2] || { displayName: 'LaChama08', elo1v1: 1350 };
-
     const getElo = p => Math.max(p.elo1v1 || 1200, p.elo2v2 || 1200);
 
     podiumEl.innerHTML = `
-      <!-- 2nd Place -->
       <div class="glass-card rounded-2xl p-2.5 text-center border-slate-300/20 flex flex-col items-center">
         <div class="relative mb-1.5">
           <div class="w-12 h-12 rounded-full p-[2px] bg-gradient-to-b from-slate-200 to-slate-500">
@@ -742,7 +787,6 @@ function renderRanking() {
         <div class="font-display font-bold text-[11px] text-slate-300">${getElo(p2)} ELO</div>
       </div>
 
-      <!-- 1st Place -->
       <div class="relative rounded-2xl p-3 text-center border border-gold-400/40 bg-gradient-to-b from-gold-500/20 via-[#1E180F] to-[#14110E] shadow-gold-glow flex flex-col items-center -mt-3">
         <svg class="w-5 h-5 text-gold-300 mb-1 drop-shadow-[0_0_8px_rgba(245,196,81,0.7)]" viewBox="0 0 24 24" fill="currentColor">
           <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/>
@@ -757,7 +801,6 @@ function renderRanking() {
         <div class="font-display font-black text-xs text-gold-300">${getElo(p1)} ELO</div>
       </div>
 
-      <!-- 3rd Place -->
       <div class="glass-card rounded-2xl p-2.5 text-center border-amber-700/30 flex flex-col items-center">
         <div class="relative mb-1.5">
           <div class="w-12 h-12 rounded-full p-[2px] bg-gradient-to-b from-amber-500 to-amber-800">
@@ -799,13 +842,14 @@ function renderRanking() {
 }
 
 // =====================================================================
-// SALA DE ESPERA Y SINCRONIZACIÓN DE PARTIDA
+// SALA DE ESPERA Y SINCRONIZACIÓN DE MESA 2D PRO
 // =====================================================================
 async function openRoomRealtime(code) {
     if (roomUnsub) roomUnsub();
     currentRoomId = code;
     lastChatTs = Date.now();
     lastChainLen = 0;
+    lastHandRenderedNum = 0;
 
     roomUnsub = onSnapshot(pubDoc('rooms', code), (snap) => {
         if (!snap.exists()) {
@@ -821,6 +865,13 @@ async function openRoomRealtime(code) {
 function getMySeat(room) {
     if (!room?.players || !currentUser) return -1;
     return room.players.findIndex(p => p.uid === currentUser.uid);
+}
+
+// Convierte el asiento absoluto (0..3 o 0..1) al asiento visual relativo de la Mesa 2D Pro (0=Sur, 1=Este, 2=Norte, 3=Oeste)
+function absToRelativeSeat(absSeat, mySeat, mode) {
+    if (absSeat === mySeat) return 0;
+    if (mode === '1v1') return 2; // En 1v1 el rival siempre se sienta arriba (Seat 2)
+    return (absSeat - mySeat + 4) % 4;
 }
 
 function onRoomUpdated(room) {
@@ -840,7 +891,7 @@ function onRoomUpdated(room) {
         }
     } else {
         showView('viewGame');
-        renderGameUI(room, mySeat);
+        renderTable2DPro(room, mySeat);
     }
 }
 
@@ -917,15 +968,320 @@ function returnToLobby() {
     clearInterval(shotClockTimer);
     currentRoomId = null;
     currentRoomData = null;
-    pendingTileChoice = null;
-    document.getElementById('modalResult').classList.add('hidden');
+    selectedHandIdx = null;
+    document.getElementById('summary-modal').classList.add('hidden');
     showView('viewLobby');
 }
 
 // =====================================================================
-// ACCIONES DE PARTIDA EN TIEMPO REAL
+// RENDERIZADO MESA 2D PRO & ACCIONES EN TIEMPO REAL
 // =====================================================================
-async function playTileAction(tileId, chosenSide, fromDrag = false) {
+function getActiveGhostSidesForSelection(room, mySeat) {
+    if (!room || room.status !== 'playing' || room.turnSeat !== mySeat || selectedHandIdx === null) {
+        return { left: false, right: false, root: false };
+    }
+    const hand = room.players[mySeat]?.hand || [];
+    const tile = hand[selectedHandIdx];
+    if (!tile) return { left: false, right: false, root: false };
+    const sides = getPlayableSides(tile, room);
+    return {
+        root: sides.includes('root'),
+        left: sides.includes('left') || sides.includes('root'),
+        right: sides.includes('right')
+    };
+}
+
+function renderTable2DPro(room, mySeat) {
+    const is2v2 = room.mode === '2v2';
+    const isMyTeamA = is2v2 ? (mySeat === 0 || mySeat === 2) : (mySeat === 0);
+
+    document.getElementById('hud-label-us').textContent = is2v2 ? 'Nosotros' : 'Tú';
+    document.getElementById('hud-label-them').textContent = is2v2 ? 'Ellos' : 'Rival';
+    document.getElementById('hud-score-us').textContent = isMyTeamA ? room.scores.teamA : room.scores.teamB;
+    document.getElementById('hud-score-them').textContent = isMyTeamA ? room.scores.teamB : room.scores.teamA;
+    document.getElementById('hud-target-score').textContent = `Meta ${room.targetScore}`;
+    document.getElementById('hud-hand-num').textContent = `Mano #${room.handNumber}`;
+    document.getElementById('hud-room-code').textContent = `#${room.roomId}`;
+
+    // Sonido y banner al iniciar nueva mano
+    const animateDeal = room.handNumber !== lastHandRenderedNum && (room.boardChain?.length || 0) === 0;
+    if (animateDeal) {
+        lastHandRenderedNum = room.handNumber;
+        selectedHandIdx = null;
+        audio.playDeal();
+        const starterName = room.players[room.turnSeat]?.displayName || 'Jugador';
+        showBanner(`MANO #${room.handNumber}`, `Sale ${starterName}`, 'gold');
+    }
+
+    // Vuelo de ficha cuando un rival o compañero juega en tiempo real
+    const curChain = room.boardChain || [];
+    if (curChain.length > lastChainLen) {
+        const lastMove = curChain[curChain.length - 1];
+        lastMove.placedAt = performance.now();
+        if (lastMove && lastMove.playedBy !== mySeat) {
+            const relSeat = absToRelativeSeat(lastMove.playedBy, mySeat, room.mode);
+            const seatEl = document.getElementById(`seat-${relSeat}`);
+            const seatRect = seatEl ? seatEl.getBoundingClientRect() : { left: window.innerWidth / 2, top: 60, width: 40, height: 40 };
+            boardEngine.triggerTileFlight({
+                newChain: curChain,
+                side: lastMove.side,
+                startClientX: seatRect.left + seatRect.width / 2,
+                startClientY: seatRect.top + seatRect.height / 2,
+                onLanded: () => audio.playSnap(lastMove.isDouble)
+            });
+        }
+    }
+    lastChainLen = curChain.length;
+
+    // Emotes en vivo
+    if (room.lastChat && room.lastChat.ts > lastChatTs) {
+        lastChatTs = room.lastChat.ts;
+        const relSeat = absToRelativeSeat(room.lastChat.seat, mySeat, room.mode);
+        triggerEmoteBubble(relSeat, room.lastChat.text);
+    }
+
+    // Asiento 0 (Tú)
+    const me = room.players[mySeat];
+    document.getElementById('name-0').textContent = me.displayName;
+    document.getElementById('avatar-0').textContent = getInitials(me.displayName);
+
+    // Asiento 2 (Norte: Pareja en 2v2 o Rival en 1v1)
+    const topAbsSeat = is2v2 ? (mySeat + 2) % 4 : (mySeat + 1) % 2;
+    const topP = room.players[topAbsSeat];
+    if (topP) {
+        document.getElementById('avatar-2').textContent = getInitials(topP.displayName);
+        document.getElementById('name-2').textContent = topP.displayName;
+        const role2 = document.getElementById('role-2');
+        role2.textContent = is2v2 ? 'Pareja' : 'Rival';
+        role2.className = is2v2
+            ? 'text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300'
+            : 'text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300';
+
+        const mini2 = document.getElementById('mini-hand-2');
+        const c2 = (topP.hand || []).length;
+        let h2 = '';
+        for (let i = 0; i < c2; i++) h2 += `<span class="mini-back"></span>`;
+        mini2.innerHTML = h2 || `<span class="text-[10px] text-emerald-300 font-bold">0 fichas</span>`;
+    }
+
+    // Asientos Laterales 1 (Este) y 3 (Oeste) — solo visibles en 2v2
+    document.getElementById('seat-1').classList.toggle('hidden', !is2v2);
+    document.getElementById('seat-3').classList.toggle('hidden', !is2v2);
+    if (is2v2) {
+        const rightP = room.players[(mySeat + 1) % 4];
+        const leftP = room.players[(mySeat + 3) % 4];
+        if (rightP) {
+            document.getElementById('avatar-1').textContent = getInitials(rightP.displayName);
+            document.getElementById('name-1').textContent = rightP.displayName;
+            document.getElementById('count-1').textContent = (rightP.hand || []).length;
+        }
+        if (leftP) {
+            document.getElementById('avatar-3').textContent = getInitials(leftP.displayName);
+            document.getElementById('name-3').textContent = leftP.displayName;
+            document.getElementById('count-3').textContent = (leftP.hand || []).length;
+        }
+    }
+
+    renderHandTray(room, mySeat, animateDeal);
+    updateBoardGhostsAndLayout(room, mySeat, animateDeal);
+    syncSvgShotClock(room, mySeat);
+
+    if (room.status === 'round_over' || room.status === 'game_over') {
+        audio.playFanfare(room.status === 'game_over');
+        openSummaryModal(room, mySeat);
+        if (room.status === 'game_over') updateMyEloAfterMatch(room, mySeat);
+    } else {
+        document.getElementById('summary-modal').classList.add('hidden');
+    }
+}
+
+function updateBoardGhostsAndLayout(room, mySeat, instant = false) {
+    if (!boardEngine || !room) return;
+    const hand = room.players[mySeat]?.hand || [];
+    const selTile = selectedHandIdx !== null && hand[selectedHandIdx] ? hand[selectedHandIdx] : { a: 0, b: 1 };
+    const activeGhostSides = getActiveGhostSidesForSelection(room, mySeat);
+
+    boardEngine.updateBoardState({
+        boardChain: room.boardChain || [],
+        leftEnd: room.leftEnd,
+        rightEnd: room.rightEnd,
+        activeGhostSides,
+        previewTile: selTile,
+        instant
+    });
+}
+
+function renderHandTray(room, mySeat, animateDeal = false) {
+    const tray = document.getElementById('hand-tray');
+    const isMyTurn = room.status === 'playing' && room.turnSeat === mySeat;
+    const hand = room.players[mySeat]?.hand || [];
+
+    let anyPlayable = false;
+    let html = '';
+
+    hand.forEach((tile, idx) => {
+        const sides = isMyTurn ? getPlayableSides(tile, room) : [];
+        const canPlay = sides.length > 0;
+        if (canPlay) anyPlayable = true;
+
+        const isSel = selectedHandIdx === idx;
+        const cls = !isMyTurn
+            ? ''
+            : canPlay
+                ? (isSel ? 'playable selected' : 'playable')
+                : 'dimmed';
+
+        const delay = animateDeal ? `style="animation-delay:${idx * 55}ms"` : '';
+        html += `
+          <div class="hand-tile-wrap ${cls} ${animateDeal ? 'deal-in' : ''}" ${delay} data-idx="${idx}">
+            ${buildHandTileHTML(tile.a, tile.b, tableSettings.pipStyle)}
+          </div>
+        `;
+    });
+
+    tray.innerHTML = html;
+
+    tray.querySelectorAll('.hand-tile-wrap').forEach(el => {
+        const idx = parseInt(el.getAttribute('data-idx'), 10);
+        el.addEventListener('pointerdown', (e) => onHandPointerDown(e, idx));
+    });
+
+    const pill = document.getElementById('your-turn-pill');
+    const status = document.getElementById('turn-status-text');
+    const passBtn = document.getElementById('btn-pass');
+    const drawBtn = document.getElementById('btnDrawBoneyard');
+    const pozoLen = (room.boneyard || []).length;
+
+    if (isMyTurn) {
+        pill.classList.remove('hidden');
+        if (anyPlayable) {
+            passBtn.classList.add('hidden');
+            drawBtn.classList.add('hidden');
+            status.textContent = selectedHandIdx !== null
+                ? 'Toca una punta dorada en el tablero'
+                : ((room.boardChain?.length || 0) === 0 && room.handNumber === 1 ? 'Sale el Doble Seis (6-6)' : '¡ES TU TURNO! Toca o arrastra una ficha');
+        } else {
+            if (room.mode === '1v1' && pozoLen > 0) {
+                document.getElementById('boneyardCount').textContent = pozoLen;
+                drawBtn.classList.remove('hidden');
+                passBtn.classList.add('hidden');
+                status.textContent = 'Sin jugada • Roba del pozo';
+            } else {
+                drawBtn.classList.add('hidden');
+                passBtn.classList.remove('hidden');
+                status.textContent = 'Sin jugada disponible';
+            }
+        }
+    } else {
+        pill.classList.add('hidden');
+        passBtn.classList.add('hidden');
+        drawBtn.classList.add('hidden');
+        const turnP = room.players[room.turnSeat];
+        status.textContent = room.status !== 'playing'
+            ? 'Mano finalizada'
+            : `Turno de ${turnP ? turnP.displayName : '...'}`;
+    }
+}
+
+function onHandPointerDown(e, idx) {
+    if (!currentRoomData || currentRoomData.status !== 'playing') return;
+    const mySeat = getMySeat(currentRoomData);
+    if (mySeat !== currentRoomData.turnSeat) return showToast('Espera tu turno', 'gold');
+
+    const hand = currentRoomData.players[mySeat]?.hand || [];
+    const tile = hand[idx];
+    if (!tile) return;
+
+    const validSides = getPlayableSides(tile, currentRoomData);
+    if (validSides.length === 0) return;
+
+    audio.ensure();
+    e.preventDefault();
+
+    dragInfo = {
+        idx,
+        tile,
+        validSides,
+        startX: e.clientX,
+        startY: e.clientY,
+        isDragging: false,
+        hoveredSide: null,
+    };
+
+    window.addEventListener('pointermove', onHandPointerMove);
+    window.addEventListener('pointerup', onHandPointerUp);
+    window.addEventListener('pointercancel', onHandPointerUp);
+}
+
+function onHandPointerMove(e) {
+    if (!dragInfo || !currentRoomData) return;
+    const dist = Math.hypot(e.clientX - dragInfo.startX, e.clientY - dragInfo.startY);
+
+    if (!dragInfo.isDragging && dist > 10) {
+        dragInfo.isDragging = true;
+        selectedHandIdx = dragInfo.idx;
+        const mySeat = getMySeat(currentRoomData);
+        renderHandTray(currentRoomData, mySeat, false);
+        updateBoardGhostsAndLayout(currentRoomData, mySeat, false);
+
+        const ghost = document.getElementById('drag-ghost');
+        ghost.innerHTML = buildHandTileHTML(dragInfo.tile.a, dragInfo.tile.b, tableSettings.pipStyle);
+        ghost.classList.remove('hidden');
+    }
+
+    if (dragInfo.isDragging) {
+        const ghost = document.getElementById('drag-ghost');
+        ghost.style.left = `${e.clientX}px`;
+        ghost.style.top = `${e.clientY}px`;
+        dragInfo.hoveredSide = boardEngine.detectGhostHit(e.clientX, e.clientY);
+        boardEngine.hoveredGhostSide = dragInfo.hoveredSide;
+    }
+}
+
+function onHandPointerUp(e) {
+    window.removeEventListener('pointermove', onHandPointerMove);
+    window.removeEventListener('pointerup', onHandPointerUp);
+    window.removeEventListener('pointercancel', onHandPointerUp);
+
+    if (!dragInfo || !currentRoomData) return;
+    const { idx, tile, validSides, isDragging, hoveredSide } = dragInfo;
+    dragInfo = null;
+    if (boardEngine) boardEngine.hoveredGhostSide = null;
+
+    const ghost = document.getElementById('drag-ghost');
+    ghost.classList.add('hidden');
+    ghost.innerHTML = '';
+
+    const mySeat = getMySeat(currentRoomData);
+
+    if (isDragging) {
+        if (hoveredSide && validSides.includes(hoveredSide)) {
+            playTileAction(tile.id, hoveredSide, { x: e.clientX, y: e.clientY });
+        } else {
+            const rect = document.getElementById('board-canvas').getBoundingClientRect();
+            const overTable = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+            if (overTable && validSides.length === 1) {
+                playTileAction(tile.id, validSides[0], { x: e.clientX, y: e.clientY });
+            } else {
+                selectedHandIdx = null;
+                renderHandTray(currentRoomData, mySeat, false);
+                updateBoardGhostsAndLayout(currentRoomData, mySeat, false);
+            }
+        }
+    } else {
+        // 1-Tap Play si solo hay 1 punta válida; si encaja en ambas, ilumina las 2 zonas doradas en el paño
+        if (validSides.length === 1) {
+            playTileAction(tile.id, validSides[0], { x: e.clientX, y: e.clientY });
+        } else if (validSides.length > 1) {
+            selectedHandIdx = selectedHandIdx === idx ? null : idx;
+            audio.playTick();
+            renderHandTray(currentRoomData, mySeat, false);
+            updateBoardGhostsAndLayout(currentRoomData, mySeat, false);
+        }
+    }
+}
+
+async function playTileAction(tileId, chosenSide, originScreen = null) {
     if (!db || !currentRoomData || currentRoomData.status !== 'playing') return;
     const mySeat = getMySeat(currentRoomData);
     if (mySeat !== currentRoomData.turnSeat) return showToast('Espera tu turno', 'gold');
@@ -941,6 +1297,7 @@ async function playTileAction(tileId, chosenSide, fromDrag = false) {
 
     const side = validSides.includes(chosenSide) ? chosenSide : validSides[0];
     me.hand.splice(tileIdx, 1);
+    selectedHandIdx = null;
 
     const prevL = room.leftEnd;
     const prevR = room.rightEnd;
@@ -970,13 +1327,22 @@ async function playTileAction(tileId, chosenSide, fromDrag = false) {
 
     room.consecutivePasses = 0;
     room.updatedAt = Date.now();
-    pendingTileChoice = null;
-    document.getElementById('branchBanner').classList.add('hidden');
 
-    const heavy = tile.a === tile.b || me.hand.length === 0 || fromDrag;
-    audio.clack(heavy);
-    if (heavy) triggerTableSlam();
-    if (isCapicua) triggerCallout('🔥 ¡CAPICÚA! 🔥', `${me.displayName} cierra por ambas puntas`);
+    // Animar vuelo local inmediato
+    if (boardEngine && originScreen) {
+        lastChainLen = room.boardChain.length;
+        boardEngine.triggerTileFlight({
+            newChain: room.boardChain,
+            side,
+            startClientX: originScreen.x,
+            startClientY: originScreen.y,
+            onLanded: () => audio.playSnap(tile.a === tile.b)
+        });
+    } else {
+        audio.playSnap(tile.a === tile.b);
+    }
+
+    if (isCapicua) showBanner('✨ ¡CAPICÚA! +25 ✨', `${me.displayName} cierra por ambas puntas`, 'capicua');
 
     if (me.hand.length === 0) {
         resolveRoundState(room, 'domino', mySeat, isCapicua);
@@ -987,7 +1353,7 @@ async function playTileAction(tileId, chosenSide, fromDrag = false) {
     const pozoEmpty = (room.boneyard || []).length === 0;
     const trancado = pozoEmpty && room.players.every(p => p.hand.every(t => getPlayableSides(t, room).length === 0));
     if (trancado) {
-        triggerCallout('🔒 ¡TRANQUE! 🔒', 'Contando pintas restantes');
+        showBanner('🔒 ¡TRANQUE!', 'Mesa cerrada • Contando puntos', 'gold');
         resolveRoundState(room, 'trancado', mySeat, false);
         await setDoc(pubDoc('rooms', room.roomId), room);
         return;
@@ -1009,7 +1375,7 @@ async function drawFromBoneyardAction() {
     room.players[mySeat].hand.push(room.boneyard.pop());
     room.turnStartedAt = Date.now();
     room.updatedAt = Date.now();
-    audio.clack(false);
+    audio.playSnap(false);
     await setDoc(pubDoc('rooms', room.roomId), room);
 }
 
@@ -1023,7 +1389,7 @@ async function passTurnAction() {
         return showToast('Debes robar del pozo antes de pasar', 'gold');
     }
 
-    audio.pass();
+    audio.playKnock();
     room.consecutivePasses = (room.consecutivePasses || 0) + 1;
 
     if (room.ruleset === 'casual' && room.boardChain.length > 0) {
@@ -1031,15 +1397,17 @@ async function passTurnAction() {
         const sameTeam = room.mode === '2v2' ? (lastMover % 2 === mySeat % 2) : (lastMover === mySeat);
         if (room.boardChain.length === 1 && room.consecutivePasses === 1 && !sameTeam) {
             awardTeamScore(room, lastMover, 10);
-            triggerCallout('💧 ¡AGUA DE SALIDA! +10', 'Bono Dominó Dominicano');
+            showBanner('💧 ¡AGUA DE SALIDA! +10', 'Bono Dominó Dominicano', 'emerald');
         }
         if (room.mode === '2v2' && room.consecutivePasses === 3) {
             awardTeamScore(room, lastMover, 25);
-            triggerCallout('⚡ ¡PASO CORRIDO! +25', 'Los 3 rivales pasaron');
+            showBanner('⚡ ¡PASO CORRIDO! +25', 'Los 3 rivales pasaron', 'emerald');
         }
+    } else {
+        showBanner('TOC TOC • PASO', `${room.players[mySeat].displayName} pasa turno`, 'gold');
     }
 
-    room.lastChat = { seat: mySeat, text: '¡Paso! ✋', ts: Date.now() };
+    room.lastChat = { seat: mySeat, text: '✊ ¡Paso!', ts: Date.now() };
     room.updatedAt = Date.now();
 
     if (room.consecutivePasses >= room.maxPlayers) {
@@ -1054,245 +1422,41 @@ async function passTurnAction() {
 }
 
 // =====================================================================
-// RENDERIZADO MESA DE JUEGO + DRAG & DROP TÁCTIL
+// ANILLOS SVG DE TURNO (SHOT CLOCK), BANNERS Y RESUMEN
 // =====================================================================
-function renderGameUI(room, mySeat) {
-    const is2v2 = room.mode === '2v2';
-    const isMyTeamA = is2v2 ? (mySeat === 0 || mySeat === 2) : (mySeat === 0);
-
-    document.getElementById('hudTeamALabel').textContent = is2v2 ? 'Nosotros' : 'Tú';
-    document.getElementById('hudTeamBLabel').textContent = is2v2 ? 'Ellos' : 'Rival';
-    document.getElementById('hudScoreA').textContent = isMyTeamA ? room.scores.teamA : room.scores.teamB;
-    document.getElementById('hudScoreB').textContent = isMyTeamA ? room.scores.teamB : room.scores.teamA;
-
-    if ((room.boardChain?.length || 0) > lastChainLen) {
-        const last = room.boardChain[room.boardChain.length - 1];
-        if (last && last.playedBy !== mySeat) audio.clack(last.isDouble);
-    }
-    lastChainLen = room.boardChain?.length || 0;
-
-    if (room.lastChat && room.lastChat.ts > lastChatTs) {
-        lastChatTs = room.lastChat.ts;
-        showSeatBubble(room.lastChat.seat, room.lastChat.text, room, mySeat);
-    }
-
-    document.getElementById('seatLeftBox').classList.toggle('hidden', !is2v2);
-    document.getElementById('seatRightBox').classList.toggle('hidden', !is2v2);
-
-    const topSeat = is2v2 ? (mySeat + 2) % 4 : (mySeat + 1) % 2;
-    const topP = room.players[topSeat];
-    if (topP) {
-        document.getElementById('seatTopAvatar').textContent = getInitials(topP.displayName);
-        document.getElementById('seatTopName').textContent = topP.displayName;
-        document.getElementById('seatTopCount').textContent = (topP.hand || []).length;
-        document.getElementById('seatTopCard').classList.toggle('turn-active-ring', room.status === 'playing' && room.turnSeat === topSeat);
-        document.getElementById('seatTopPips').innerHTML = Array.from({ length: (topP.hand || []).length })
-            .map(() => `<span class="w-2 h-3 bg-amber-100 border border-stone-600 rounded-[2px] inline-block"></span>`).join('');
-    }
-
-    if (is2v2) {
-        const rP = room.players[(mySeat + 1) % 4];
-        const lP = room.players[(mySeat + 3) % 4];
-        if (rP) {
-            document.getElementById('seatRightName').textContent = rP.displayName;
-            document.getElementById('seatRightCount').textContent = (rP.hand || []).length;
-            document.getElementById('seatRightCard').classList.toggle('turn-active-ring', room.status === 'playing' && room.turnSeat === (mySeat + 1) % 4);
-        }
-        if (lP) {
-            document.getElementById('seatLeftName').textContent = lP.displayName;
-            document.getElementById('seatLeftCount').textContent = (lP.hand || []).length;
-            document.getElementById('seatLeftCard').classList.toggle('turn-active-ring', room.status === 'playing' && room.turnSeat === (mySeat + 3) % 4);
-        }
-    }
-
-    const isMyTurn = room.status === 'playing' && room.turnSeat === mySeat;
-    document.getElementById('seatBottomCard').classList.toggle('turn-active-ring', isMyTurn);
-    const turnP = room.players[room.turnSeat];
-    document.getElementById('turnStatusText').textContent = room.status !== 'playing'
-        ? 'Mano finalizada'
-        : (isMyTurn ? '¡ES TU TURNO! Juega una ficha' : `Turno de ${turnP ? turnP.displayName : '...'}`);
-
-    renderHandRack(room, mySeat, isMyTurn);
-    resizeAndRenderBoard();
-    syncShotClock(room, mySeat);
-
-    if (room.status === 'round_over' || room.status === 'game_over') {
-        audio.fanfare();
-        showResultModal(room, mySeat);
-        if (room.status === 'game_over') updateMyEloAfterMatch(room, mySeat);
-    } else {
-        document.getElementById('modalResult').classList.add('hidden');
-    }
-}
-
-function getOrderedHand(hand) {
-    const ids = hand.map(t => t.id);
-    localHandOrderIds = localHandOrderIds.filter(id => ids.includes(id));
-    ids.forEach(id => { if (!localHandOrderIds.includes(id)) localHandOrderIds.push(id); });
-    return localHandOrderIds.map(id => hand.find(t => t.id === id)).filter(Boolean);
-}
-
-function renderHandRack(room, mySeat, isMyTurn) {
-    const rack = document.getElementById('playerHandRack');
-    const passBtn = document.getElementById('btnPassTurn');
-    const drawBtn = document.getElementById('btnDrawBoneyard');
-    rack.innerHTML = '';
-
-    const ordered = getOrderedHand(room.players[mySeat]?.hand || []);
-    let playableCount = 0;
-
-    ordered.forEach((tile, idx) => {
-        const sides = isMyTurn ? getPlayableSides(tile, room) : [];
-        if (sides.length > 0) playableCount++;
-
-        const el = document.createElement('div');
-        const isSel = pendingTileChoice && pendingTileChoice.id === tile.id;
-        el.className = `hand-tile p-1 ${isSel ? 'selected-tile' : (sides.length > 0 ? 'playable' : (isMyTurn ? 'disabled-tile' : ''))}`;
-        el.innerHTML = createTileSVG(tile.a, tile.b, useColoredPips);
-        el.addEventListener('pointerdown', (e) => startDragTile(e, tile, idx, sides, isMyTurn, el));
-        rack.appendChild(el);
-    });
-
-    const pozoLen = (room.boneyard || []).length;
-    if (isMyTurn && playableCount === 0) {
-        if (room.mode === '1v1' && pozoLen > 0) {
-            document.getElementById('boneyardCount').textContent = pozoLen;
-            drawBtn.classList.remove('hidden');
-            passBtn.classList.add('hidden');
-        } else {
-            drawBtn.classList.add('hidden');
-            passBtn.classList.remove('hidden');
-        }
-    } else {
-        drawBtn.classList.add('hidden');
-        passBtn.classList.add('hidden');
-    }
-}
-
-function startDragTile(e, tile, idx, validSides, isMyTurn, domEl) {
-    if (e.button !== undefined && e.button !== 0) return;
-    audio.init();
-    dragState = {
-        active: true, tile, fromIdx: idx, startX: e.clientX, startY: e.clientY,
-        moved: false, validSides: isMyTurn ? validSides : [], hoveredSide: null,
-        dropZones: [], sourceEl: domEl
-    };
-    const ghost = document.getElementById('dragGhostTile');
-    ghost.className = 'hand-tile p-1.5 rounded-xl hidden';
-    ghost.innerHTML = createTileSVG(tile.a, tile.b, useColoredPips);
-}
-
-window.addEventListener('pointermove', (e) => {
-    if (!dragState.active) return;
-    if (!dragState.moved && Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) > 7) {
-        dragState.moved = true;
-        if (dragState.sourceEl) dragState.sourceEl.classList.add('dragging-source');
-        document.getElementById('dragGhostTile').classList.remove('hidden');
-    }
-    if (!dragState.moved) return;
-
-    let closest = null, minD = 92;
-    dragState.dropZones.forEach(z => {
-        const d = Math.hypot(e.clientX - z.sx, e.clientY - z.sy);
-        if (d < minD) { minD = d; closest = z.side; }
-    });
-    dragState.hoveredSide = closest;
-
-    const ghost = document.getElementById('dragGhostTile');
-    ghost.style.transform = `translate3d(${e.clientX - 24}px, ${e.clientY - 44}px, 0) scale(${closest ? 1.22 : 1.12})`;
-    ghost.style.boxShadow = closest ? '0 0 26px rgba(74, 222, 128, 0.95)' : '0 18px 26px rgba(0,0,0,0.85)';
-    resizeAndRenderBoard();
-});
-
-window.addEventListener('pointerup', (e) => {
-    if (!dragState.active) return;
-    document.getElementById('dragGhostTile').classList.add('hidden');
-    if (dragState.sourceEl) dragState.sourceEl.classList.remove('dragging-source');
-
-    const { tile, moved, hoveredSide, validSides, fromIdx } = dragState;
-    dragState.active = false;
-    dragState.hoveredSide = null;
-
-    if (moved && hoveredSide && validSides.includes(hoveredSide)) {
-        playTileAction(tile.id, hoveredSide, true);
-        return;
-    }
-
-    if (moved) {
-        const rack = document.getElementById('playerHandRack');
-        const rr = rack.getBoundingClientRect();
-        if (e.clientY >= rr.top - 40 && e.clientY <= rr.bottom + 40) {
-            const kids = Array.from(rack.children);
-            let target = kids.length - 1;
-            for (let i = 0; i < kids.length; i++) {
-                const kr = kids[i].getBoundingClientRect();
-                if (e.clientX < kr.left + kr.width / 2) { target = i; break; }
-            }
-            if (fromIdx >= 0 && target !== fromIdx && localHandOrderIds[fromIdx]) {
-                const [rem] = localHandOrderIds.splice(fromIdx, 1);
-                localHandOrderIds.splice(target, 0, rem);
-                audio.clack(false);
-                if (currentRoomData) renderGameUI(currentRoomData, getMySeat(currentRoomData));
-                return;
-            }
-        }
-        if (validSides.length === 1 && e.clientY < rr.top - 45) {
-            playTileAction(tile.id, validSides[0], true);
-            return;
-        }
-        resizeAndRenderBoard();
-        return;
-    }
-
-    if (!currentRoomData || currentRoomData.status !== 'playing') return;
-    if (currentRoomData.turnSeat !== getMySeat(currentRoomData)) return showToast('Espera tu turno', 'gold');
-    if (validSides.length === 0) return showToast('Esa ficha no encaja', 'gold');
-    if (validSides.length === 1) {
-        playTileAction(tile.id, validSides[0], false);
-    } else {
-        pendingTileChoice = tile;
-        document.getElementById('lblLeftEnd').textContent = `[${currentRoomData.leftEnd}]`;
-        document.getElementById('lblRightEnd').textContent = `[${currentRoomData.rightEnd}]`;
-        document.getElementById('branchBanner').classList.remove('hidden');
-        renderHandRack(currentRoomData, getMySeat(currentRoomData), true);
-    }
-});
-
-function resizeAndRenderBoard() {
-    if (!canvasBox || document.getElementById('viewGame').classList.contains('hidden')) return;
-    const dpr = window.devicePixelRatio || 1;
-    const rect = canvasBox.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    renderDominoBoard({ canvas, ctx, containerRect: rect, room: currentRoomData, dragState, useColoredPips });
-}
-window.addEventListener('resize', resizeAndRenderBoard);
-
-function syncShotClock(room, mySeat) {
+function syncSvgShotClock(room, mySeat) {
     clearInterval(shotClockTimer);
+    const C = 100.5;
+    for (let i = 0; i < 4; i++) {
+        const ring = document.getElementById(`clock-${i}`);
+        if (ring) ring.style.strokeDashoffset = C;
+    }
     if (room.status !== 'playing') return;
 
     const LIMIT = 25;
+    const activeRelSeat = absToRelativeSeat(room.turnSeat, mySeat, room.mode);
+    const activeRing = document.getElementById(`clock-${activeRelSeat}`);
+
     const update = () => {
         if (!currentRoomData || currentRoomData.status !== 'playing') return clearInterval(shotClockTimer);
-        const elapsed = Math.floor((Date.now() - (currentRoomData.turnStartedAt || Date.now())) / 1000);
+        const elapsed = (Date.now() - (currentRoomData.turnStartedAt || Date.now())) / 1000;
         const rem = Math.max(0, LIMIT - elapsed);
+        const pct = Math.max(0, rem / LIMIT);
 
-        document.getElementById('hudClockSec').textContent = `${rem}s`;
-        const bar = document.getElementById('hudClockBar');
-        bar.style.width = `${(rem / LIMIT) * 100}%`;
-        bar.className = rem <= 5 ? 'h-full bg-rose-500 transition-all' : (rem <= 10 ? 'h-full bg-amber-400 transition-all' : 'h-full bg-emerald-400 transition-all');
+        if (activeRing) {
+            activeRing.style.strokeDashoffset = C * (1 - pct);
+            if (rem <= 5) activeRing.style.stroke = '#F43F5E';
+            else if (rem <= 10) activeRing.style.stroke = '#F59E0B';
+            else activeRing.style.stroke = (activeRelSeat === 0 || activeRelSeat === 2) ? '#10B981' : '#D4AF37';
+        }
 
-        if (rem <= 5 && rem > 0 && currentRoomData.turnSeat === mySeat) audio.tick(rem <= 2);
-        if (rem === 0 && currentRoomData.turnSeat === mySeat) {
+        if (rem <= 0 && currentRoomData.turnSeat === mySeat) {
             clearInterval(shotClockTimer);
             autoTimeoutTurn(currentRoomData, mySeat);
         }
     };
     update();
-    shotClockTimer = setInterval(update, 1000);
+    shotClockTimer = setInterval(update, 250);
 }
 
 async function autoTimeoutTurn(room, mySeat) {
@@ -1301,7 +1465,7 @@ async function autoTimeoutTurn(room, mySeat) {
         const sides = getPlayableSides(t, room);
         if (sides.length > 0) {
             showToast('⏱️ Tiempo agotado: ficha jugada automáticamente', 'gold');
-            await playTileAction(t.id, sides[0], false);
+            await playTileAction(t.id, sides[0], null);
             return;
         }
     }
@@ -1309,34 +1473,81 @@ async function autoTimeoutTurn(room, mySeat) {
     else await passTurnAction();
 }
 
-function showResultModal(room, mySeat) {
+function showBanner(title, subtitle, tone = 'gold') {
+    const layer = document.getElementById('banner-layer');
+    if (!layer) return;
+    const styleMap = {
+        capicua: 'border-gold-300 bg-gradient-to-r from-amber-950/95 via-[#2A1E08]/95 to-amber-950/95 text-gold-200 shadow-[0_0_36px_rgba(212,175,55,0.6)]',
+        emerald: 'border-emerald-400/70 bg-emerald-950/95 text-emerald-200 shadow-[0_0_28px_rgba(16,185,129,0.5)]',
+        gold:    'border-gold-400/45 bg-[#12161D]/92 text-gold-200 shadow-2xl',
+    };
+    const el = document.createElement('div');
+    el.className = `banner-anim px-5 py-2.5 rounded-2xl border backdrop-blur-md text-center ${styleMap[tone] || styleMap.gold}`;
+    el.innerHTML = `
+      <div class="font-display font-black text-lg tracking-wide">${title}</div>
+      <div class="text-[11px] font-semibold text-stone-200/85">${subtitle}</div>
+    `;
+    layer.innerHTML = '';
+    layer.appendChild(el);
+    setTimeout(() => el.remove(), 1700);
+}
+
+function triggerEmoteBubble(relSeat, text) {
+    document.getElementById('emote-popover').classList.add('hidden');
+    const anchor = document.getElementById(`emote-${relSeat}`);
+    if (!anchor) return;
+    audio.playTick();
+    const el = document.createElement('div');
+    el.className = 'emote-pop whitespace-nowrap px-3 py-1 rounded-full bg-[#151A22]/95 border border-gold-400/55 text-xs font-extrabold text-gold-200 shadow-xl';
+    el.textContent = text;
+    anchor.appendChild(el);
+    setTimeout(() => el.remove(), 2350);
+}
+
+window.sendQuickChat = async function (phrase) {
+    if (!db || !currentRoomId || !currentRoomData) return;
+    const mySeat = getMySeat(currentRoomData);
+    if (mySeat === -1) return;
+    document.getElementById('emote-popover').classList.add('hidden');
+    await updateDoc(pubDoc('rooms', currentRoomId), {
+        lastChat: { seat: mySeat, text: phrase, ts: Date.now() }
+    }).catch(() => {});
+};
+
+function openSummaryModal(room, mySeat) {
     const s = room.roundSummary;
     if (!s) return;
     const is2v2 = room.mode === '2v2';
     const isMyTeamA = is2v2 ? (mySeat === 0 || mySeat === 2) : (mySeat === 0);
 
-    document.getElementById('resHandNum').textContent = room.handNumber;
-    document.getElementById('resTitle').textContent = s.title;
-    document.getElementById('resSubtitle').textContent = s.subtitle;
-    document.getElementById('resBreakdown').textContent = s.breakdown || '';
-    document.getElementById('resLabelA').textContent = is2v2 ? 'Nosotros' : 'Tú';
-    document.getElementById('resLabelB').textContent = is2v2 ? 'Ellos' : 'Rival';
-    document.getElementById('resScoreA').textContent = isMyTeamA ? room.scores.teamA : room.scores.teamB;
-    document.getElementById('resScoreB').textContent = isMyTeamA ? room.scores.teamB : room.scores.teamA;
+    document.getElementById('sum-badge').textContent = s.matchOver ? '👑 FIN DE PARTIDA' : s.title;
+    document.getElementById('sum-title').textContent = s.subtitle;
+    document.getElementById('sum-subtitle').textContent = s.breakdown || `Mano #${room.handNumber}`;
+    document.getElementById('sum-label-us').textContent = is2v2 ? 'Nosotros' : 'Tú';
+    document.getElementById('sum-label-them').textContent = is2v2 ? 'Ellos' : 'Rival';
+    document.getElementById('sum-us').textContent = isMyTeamA ? room.scores.teamA : room.scores.teamB;
+    document.getElementById('sum-them').textContent = isMyTeamA ? room.scores.teamB : room.scores.teamA;
 
-    document.getElementById('resHandsReveal').innerHTML = room.players.map(p => {
+    const list = document.getElementById('sum-hands');
+    list.innerHTML = room.players.map((p, idx) => {
         const pts = handPoints(p.hand);
-        const tiles = (p.hand || []).length === 0
-            ? '<span class="text-emerald-400 font-black">¡DOMINÓ!</span>'
-            : p.hand.map(t => `<span class="inline-block bg-amber-100 text-stone-950 font-display font-black px-1 rounded mr-1">[${t.a}|${t.b}]</span>`).join('');
-        return `<div class="flex items-center justify-between border-b border-white/5 pb-1">
-            <div><b class="text-white">${p.displayName}</b><div class="mt-0.5">${tiles}</div></div>
-            <span class="font-display font-black text-gold-300">${pts} pts</span>
-        </div>`;
+        const sameTeam = is2v2 ? (idx % 2 === mySeat % 2) : (idx === mySeat);
+        const tilesHtml = (p.hand || []).length === 0
+            ? '<span class="text-emerald-400 font-bold text-[11px]">Sin fichas (Dominó)</span>'
+            : p.hand.map(t => `<span class="inline-block px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-display font-bold text-stone-200 mr-1">[${t.a}|${t.b}]</span>`).join('');
+        return `
+          <div class="rounded-xl p-2.5 bg-white/[0.04] border border-white/[0.07] flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-bold ${sameTeam ? 'text-emerald-300' : 'text-rose-300'}">${p.displayName}</div>
+              <div class="mt-1 flex flex-wrap gap-y-1">${tilesHtml}</div>
+            </div>
+            <div class="shrink-0 font-display font-black text-sm text-gold-300">${pts} pts</div>
+          </div>
+        `;
     }).join('');
 
-    document.getElementById('btnResNext').textContent = s.matchOver ? '🔄 Revancha' : 'Siguiente Mano ➡';
-    document.getElementById('modalResult').classList.remove('hidden');
+    document.getElementById('btnResNext').textContent = s.matchOver ? 'Nueva Partida (0 — 0)' : 'Siguiente Mano';
+    document.getElementById('summary-modal').classList.remove('hidden');
 }
 
 async function nextHandOrRematch() {
@@ -1374,46 +1585,6 @@ async function updateMyEloAfterMatch(room, mySeat) {
 
     await setDoc(pubDoc('profiles', currentUser.uid), myProfile, { merge: true }).catch(() => {});
     showToast(`${iWon ? '🏆 ¡Victoria!' : 'Partida terminada'} ${delta >= 0 ? '+' : ''}${delta} ELO`, iWon ? 'emerald' : 'gold');
-}
-
-function showSeatBubble(absSeat, text, room, mySeat) {
-    let target = 'bubbleBottom';
-    if (absSeat !== mySeat) {
-        if (room.mode === '1v1') target = 'bubbleTop';
-        else {
-            const rel = (absSeat - mySeat + 4) % 4;
-            target = rel === 1 ? 'bubbleRight' : (rel === 2 ? 'bubbleTop' : 'bubbleLeft');
-        }
-    }
-    const el = document.getElementById(target);
-    if (el) el.innerHTML = `<div class="chat-bubble-anim bg-gold-300 text-stone-950 font-black text-[11px] px-2.5 py-1 rounded-xl shadow-xl border border-white whitespace-nowrap">${text}</div>`;
-}
-
-window.sendQuickChat = async function (phrase) {
-    if (!db || !currentRoomId || !currentRoomData) return;
-    const mySeat = getMySeat(currentRoomData);
-    if (mySeat === -1) return;
-    audio.init();
-    await updateDoc(pubDoc('rooms', currentRoomId), {
-        lastChat: { seat: mySeat, text: phrase, ts: Date.now() }
-    }).catch(() => {});
-};
-
-function triggerCallout(title, sub) {
-    const box = document.getElementById('centerCallout');
-    document.getElementById('calloutTitle').textContent = title;
-    document.getElementById('calloutSub').textContent = sub;
-    box.classList.remove('hidden', 'callout-anim');
-    void box.offsetWidth;
-    box.classList.add('callout-anim');
-    setTimeout(() => box.classList.add('hidden'), 1800);
-}
-
-function triggerTableSlam() {
-    const el = document.getElementById('tableSurface');
-    el.classList.remove('table-slam-anim');
-    void el.offsetWidth;
-    el.classList.add('table-slam-anim');
 }
 
 function startPromoCountdown() {
@@ -1488,25 +1659,24 @@ document.getElementById('btnShareWhatsApp').addEventListener('click', () => {
 document.getElementById('btnToggleReady').addEventListener('click', toggleReady);
 document.getElementById('btnLeaveWait').addEventListener('click', leaveWaitRoom);
 
+// Controles Mesa 2D Pro
 document.getElementById('btnDrawBoneyard').addEventListener('click', drawFromBoneyardAction);
-document.getElementById('btnPassTurn').addEventListener('click', passTurnAction);
-document.getElementById('btnChooseLeft').addEventListener('click', () => { if (pendingTileChoice) playTileAction(pendingTileChoice.id, 'left', false); });
-document.getElementById('btnChooseRight').addEventListener('click', () => { if (pendingTileChoice) playTileAction(pendingTileChoice.id, 'right', false); });
-document.getElementById('btnCancelBranch').addEventListener('click', () => {
-    pendingTileChoice = null;
-    document.getElementById('branchBanner').classList.add('hidden');
-    if (currentRoomData) renderHandRack(currentRoomData, getMySeat(currentRoomData), true);
+document.getElementById('btn-pass').addEventListener('click', passTurnAction);
+document.getElementById('btn-emote-toggle').addEventListener('click', () => {
+    document.getElementById('emote-popover').classList.toggle('hidden');
+    audio.playTick();
 });
-document.getElementById('btnToggleColors').addEventListener('click', () => {
-    useColoredPips = !useColoredPips;
-    if (currentRoomData) renderGameUI(currentRoomData, getMySeat(currentRoomData));
-    showToast(useColoredPips ? '🎨 Pintas a color activadas' : '⚫ Pintas negras clásicas', 'gold');
+document.getElementById('btn-open-settings').addEventListener('click', () => {
+    document.getElementById('settings-modal').classList.remove('hidden');
+    audio.playTick();
 });
-document.getElementById('btnToggleAudio').addEventListener('click', () => {
+document.getElementById('btn-sound').addEventListener('click', () => {
     audio.enabled = !audio.enabled;
-    document.getElementById('audioIcon').className = audio.enabled ? 'fa-solid fa-volume-high text-emerald-400' : 'fa-solid fa-volume-xmark text-rose-400';
+    document.getElementById('svg-sound-on').classList.toggle('hidden', !audio.enabled);
+    document.getElementById('svg-sound-off').classList.toggle('hidden', audio.enabled);
+    if (audio.enabled) audio.playTick();
 });
-document.getElementById('btnExitGame').addEventListener('click', returnToLobby);
+document.getElementById('btn-exit-table').addEventListener('click', returnToLobby);
 document.getElementById('btnResLobby').addEventListener('click', returnToLobby);
 document.getElementById('btnResNext').addEventListener('click', nextHandOrRematch);
 

@@ -37,11 +37,11 @@
               700: '#26201B',
             },
             gold: {
-              200: '#FFF0B8',
-              300: '#FDE08D',
-              400: '#F5C451',
-              500: '#D99B26',
-              600: '#B07814',
+              200: '#F8E3A3',
+              300: '#F0CC69',
+              400: '#D4AF37',
+              500: '#B58D1E',
+              600: '#85640D',
             },
             felt: {
               400: '#34D399',
@@ -117,16 +117,24 @@
       -webkit-backdrop-filter: blur(20px);
     }
 
+    .hud-glass {
+      background: linear-gradient(180deg, rgba(20, 24, 30, 0.88) 0%, rgba(11, 14, 18, 0.94) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px -6px rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
     /* Tactile 3D Bevel Buttons */
-    .btn-3d-gold {
+    .btn-3d-gold, .btn-gold {
       background: linear-gradient(180deg, #FFE28A 0%, #F5BE41 55%, #D9951C 100%);
       color: #1A1205;
       border-top: 1px solid rgba(255, 255, 255, 0.65);
       box-shadow: 0 4px 0 #9A640B, 0 8px 20px -4px rgba(245, 190, 65, 0.45);
       transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
     }
-    .btn-3d-gold:hover { filter: brightness(1.04); }
-    .btn-3d-gold:active {
+    .btn-3d-gold:hover, .btn-gold:hover { filter: brightness(1.04); }
+    .btn-3d-gold:active, .btn-gold:active {
       transform: translateY(3px);
       box-shadow: 0 1px 0 #9A640B, 0 2px 8px -2px rgba(245, 190, 65, 0.35);
     }
@@ -207,108 +215,187 @@
       pointer-events: none;
     }
 
-    /* =========================================
-       3D DOMINO TABLE & HAND RACK STYLING
-       ========================================= */
-    .felt-table-pro {
-      background:
-        radial-gradient(ellipse at 50% 45%, rgba(255, 245, 215, 0.1) 0%, rgba(0, 0, 0, 0) 58%),
-        radial-gradient(circle at center, #115E3B 0%, #093722 64%, #03170E 100%);
-      box-shadow:
-        inset 0 0 80px rgba(0, 0, 0, 0.92),
-        inset 0 0 0 2px rgba(245, 196, 81, 0.38);
+    /* ============================================================
+       MESA 2D PRO: MAHOGANY FRAME & IVORY HAND TILES
+       ============================================================ */
+    .table-frame {
       position: relative;
-    }
-    .felt-grain {
-      background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 0);
-      background-size: 3px 3px;
-      pointer-events: none;
-    }
-    .wooden-rack-pro {
-      background: linear-gradient(180deg, #2D180A 0%, #1B0E06 65%, #0D0602 100%);
-      border-top: 2px solid rgba(245, 196, 81, 0.55);
-      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.9);
-      padding-bottom: max(env(safe-area-inset-bottom), 6px);
+      border-radius: 24px;
+      padding: 8px;
+      background: linear-gradient(145deg, #3D2114 0%, #241109 50%, #160A05 100%);
+      border: 1px solid rgba(212, 175, 55, 0.42);
+      box-shadow:
+        inset 0 1px 2px rgba(248, 227, 163, 0.22),
+        inset 0 -2px 5px rgba(0, 0, 0, 0.85),
+        0 18px 40px -10px rgba(0, 0, 0, 0.85);
     }
 
-    .hand-tile {
-      border-radius: 8px;
-      background: linear-gradient(155deg, #ffffff 0%, #faf3e3 58%, #e2d4b7 100%);
-      border: 1.5px solid #d6c5a3;
-      border-bottom: 6px solid #917d5b;
-      border-right: 2px solid #b5a17e;
-      box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.95), 0 6px 14px rgba(0, 0, 0, 0.65);
-      transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease, opacity 0.15s ease;
-      cursor: grab;
+    .table-canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 17px;
+      overflow: hidden;
+      border: 1px solid rgba(212, 175, 55, 0.28);
+      box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.65);
+    }
+
+    #board-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .hand-tile-wrap {
+      position: relative;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, filter 0.2s ease;
       touch-action: none;
       flex-shrink: 0;
     }
-    .hand-tile.playable {
-      border-color: #facc15;
-      box-shadow: 0 0 16px rgba(250, 204, 21, 0.7), 0 9px 16px rgba(0, 0, 0, 0.78);
-      transform: translateY(-9px);
+
+    .hand-tile-wrap.playable {
+      transform: translateY(-8px);
+      cursor: pointer;
     }
-    .hand-tile.selected-tile {
-      border-color: #22c55e;
-      box-shadow: 0 0 24px rgba(34, 197, 94, 0.95), 0 14px 22px rgba(0, 0, 0, 0.85);
-      transform: translateY(-16px) scale(1.07);
+    .hand-tile-wrap.playable:hover {
+      transform: translateY(-13px) scale(1.03);
     }
-    .hand-tile.disabled-tile {
-      opacity: 0.52;
-      filter: saturate(0.7) brightness(0.84);
-    }
-    .hand-tile.dragging-source {
-      opacity: 0.2 !important;
-      transform: scale(0.92) !important;
+    .hand-tile-wrap.playable .ivory-tile {
+      border-color: #D4AF37;
+      box-shadow:
+        0 4px 0 #C4B89E,
+        0 0 16px rgba(212, 175, 55, 0.45),
+        0 8px 16px rgba(0, 0, 0, 0.55);
     }
 
-    #dragGhostTile {
-      position: fixed;
-      top: 0;
-      left: 0;
-      z-index: 9999;
-      pointer-events: none;
-      will-change: transform;
-      filter: drop-shadow(0 22px 20px rgba(0, 0, 0, 0.88));
+    .hand-tile-wrap.selected {
+      transform: translateY(-18px) scale(1.06) !important;
+      z-index: 10;
+    }
+    .hand-tile-wrap.selected .ivory-tile {
+      border-color: #FDE047;
+      box-shadow:
+        0 4px 0 #C4B89E,
+        0 0 0 2px #FDE047,
+        0 0 22px rgba(250, 204, 21, 0.7),
+        0 12px 20px rgba(0, 0, 0, 0.65);
     }
 
-    @keyframes turnRingPulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 196, 81, 0.75), 0 0 14px rgba(245, 196, 81, 0.8); }
-      50% { box-shadow: 0 0 0 7px rgba(245, 196, 81, 0), 0 0 24px rgba(245, 196, 81, 1); }
-    }
-    .turn-active-ring {
-      animation: turnRingPulse 1.45s infinite;
-      border-color: #F5C451 !important;
+    .hand-tile-wrap.dimmed {
+      opacity: 0.46;
+      filter: saturate(0.65) brightness(0.85);
+      transform: translateY(3px);
+      cursor: not-allowed;
     }
 
-    @keyframes tableSlam {
-      0%, 100% { transform: translate3d(0, 0, 0); }
-      25% { transform: translate3d(-3px, 3px, 0); }
-      55% { transform: translate3d(3px, -2px, 0); }
+    .ivory-tile {
+      position: relative;
+      width: 44px;
+      height: 86px;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #FDFCF7 0%, #F4EFE2 58%, #EAE3D2 100%);
+      border: 1.5px solid #D3C9B4;
+      box-shadow:
+        0 4px 0 #C9BFA8,
+        0 7px 14px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
     }
-    .table-slam-anim { animation: tableSlam 0.28s ease-out; }
 
-    @keyframes calloutPop {
-      0% { transform: translate(-50%, -50%) scale(0.45); opacity: 0; }
-      20% { transform: translate(-50%, -50%) scale(1.08); opacity: 1; }
-      80% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
-      100% { transform: translate(-50%, -62%) scale(0.9); opacity: 0; }
+    .ivory-tile::before {
+      content: '';
+      position: absolute;
+      left: 14%;
+      right: 14%;
+      top: 50%;
+      height: 1.5px;
+      transform: translateY(-50%);
+      background: linear-gradient(90deg, rgba(170, 155, 130, 0.35), #9B8B70, rgba(170, 155, 130, 0.35));
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
     }
-    .callout-anim { animation: calloutPop 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .ivory-tile::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle at 35% 35%, #FFF2B8, #C69A2B 65%, #846210 100%);
+      box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.45);
+    }
 
-    @keyframes chatFloat {
-      0% { transform: scale(0.6) translateY(8px); opacity: 0; }
-      15% { transform: scale(1.05) translateY(0); opacity: 1; }
-      85% { transform: scale(1) translateY(0); opacity: 1; }
-      100% { transform: scale(0.88) translateY(-10px); opacity: 0; }
+    .ivory-half {
+      width: 100%;
+      height: 50%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      padding: 5px;
+      place-items: center;
     }
-    .chat-bubble-anim { animation: chatFloat 2.8s ease forwards; pointer-events: none; }
+
+    .ivory-pip {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      box-shadow: inset 0 1.2px 1.6px rgba(0, 0, 0, 0.65), 0 0.6px 0 rgba(255, 255, 255, 0.8);
+    }
+
+    @keyframes tileDealIn {
+      from { opacity: 0; transform: translateY(28px) scale(0.8); }
+      to { opacity: 1; }
+    }
+    .deal-in {
+      animation: tileDealIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    }
+
+    .mini-back {
+      width: 8px;
+      height: 14px;
+      border-radius: 2px;
+      background: linear-gradient(160deg, #27221B, #13100C);
+      border: 1px solid rgba(212, 175, 55, 0.48);
+    }
+
+    @keyframes emoteRise {
+      0% { opacity: 0; transform: translate(-50%, 6px) scale(0.75); }
+      14% { opacity: 1; transform: translate(-50%, -3px) scale(1.03); }
+      82% { opacity: 1; transform: translate(-50%, -8px) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -18px) scale(0.92); }
+    }
+    .emote-pop {
+      animation: emoteRise 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes bannerReveal {
+      0% { opacity: 0; transform: scale(0.75) translateY(8px); }
+      16% { opacity: 1; transform: scale(1.04) translateY(0); }
+      80% { opacity: 1; transform: scale(1) translateY(0); }
+      100% { opacity: 0; transform: scale(0.94) translateY(-8px); }
+    }
+    .banner-anim {
+      animation: bannerReveal 1.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @media (max-width: 420px) {
+      .ivory-tile {
+        width: 39px;
+        height: 76px;
+        border-radius: 7px;
+      }
+      .ivory-pip {
+        width: 6.2px;
+        height: 6.2px;
+      }
+    }
   </style>
 </head>
 <body class="desktop-backdrop flex justify-center items-start sm:items-center min-h-screen sm:py-3">
-
-  <!-- Proxy Flotante 3D para Arrastrar Fichas -->
-  <div id="dragGhostTile" class="hidden"></div>
 
   <!-- =========================================================
        1. MOBILE APP SHELL: LOBBY (Max 430px centered on desktop)
@@ -317,7 +404,6 @@
 
     <!-- TOP APP BAR -->
     <header class="glass-bar sticky top-0 z-30 px-4 pt-3 pb-3 border-b border-white/[0.06] flex items-center justify-between gap-2 shrink-0">
-      <!-- Left: Player Profile & Rank (Toca para editar tu apodo) -->
       <button id="btnOpenNicknameModal" class="flex items-center gap-2.5 text-left group active:scale-[0.98] transition-transform">
         <div class="relative">
           <div class="gold-ring w-11 h-11 rounded-full shadow-gold-glow">
@@ -336,7 +422,6 @@
             <span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-400/20">DO</span>
             <i class="fa-solid fa-pen text-[9px] text-gold-300/70"></i>
           </div>
-          <!-- Compact ELO Pill -->
           <div class="mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-gold-300/95 bg-gold-500/10 border border-gold-400/20 rounded-full px-2 py-0.5 w-fit">
             <svg class="w-3 h-3 text-gold-400" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.8 8.6L22 9.3L16.5 14L18.2 21L12 17.3L5.8 21L7.5 14L2 9.3L9.2 8.6L12 2Z"/></svg>
             <span class="font-display tracking-wide">ELO <span id="myEloBadge">1200</span></span>
@@ -346,7 +431,6 @@
         </div>
       </button>
 
-      <!-- Right: Wins Flame, Bell, PWA Install -->
       <div class="flex items-center gap-1.5">
         <button id="btnStreakInfo" title="Victorias acumuladas" class="h-9 px-2.5 rounded-xl bg-orange-500/10 border border-orange-400/20 flex items-center gap-1 active:scale-95 transition-transform">
           <svg class="w-4 h-4 text-orange-400 drop-shadow-[0_0_6px_rgba(251,146,60,0.6)]" viewBox="0 0 24 24" fill="currentColor">
@@ -374,10 +458,9 @@
     <!-- MAIN SCROLLABLE CONTENT AREA -->
     <main id="main-scroll" class="flex-1 overflow-y-auto no-scrollbar px-4 pt-3.5 pb-28">
 
-      <!-- TAB 1: JUGAR (HOME LOBBY — ASYMMETRIC BENTO LAYOUT) -->
+      <!-- TAB 1: JUGAR -->
       <section id="view-jugar" class="view-enter space-y-3.5">
 
-        <!-- Brand Micro-Header -->
         <div class="flex items-center justify-between px-0.5">
           <div class="flex items-baseline gap-1.5">
             <h1 class="font-display font-black text-xl tracking-tight text-white">
@@ -434,7 +517,6 @@
 
         <!-- 2-COLUMN COMPACT MODE GRID -->
         <div class="grid grid-cols-2 gap-3">
-          <!-- Left Card: Duelo 1 vs 1 -->
           <button id="btnQuick1v1" class="bento-press relative overflow-hidden rounded-[20px] p-3.5 text-left border border-sky-400/25 bg-gradient-to-br from-[#1649B8] via-[#103284] to-[#0A1D4E] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_24px_-10px_rgba(29,78,216,0.5)]">
             <div class="flex items-center justify-between mb-3">
               <div class="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center text-sky-200 shadow-inner">
@@ -448,7 +530,6 @@
             <div class="text-[11px] text-sky-100/75 font-medium mt-0.5">100 pts con pozo</div>
           </button>
 
-          <!-- Right Card: Mesa Privada -->
           <button id="btnOpenCreateSheet" class="bento-press relative overflow-hidden rounded-[20px] p-3.5 text-left border border-gold-300/30 bg-gradient-to-br from-[#C88E24] via-[#8F5F10] to-[#4A2F06] shadow-[inset_0_1px_0_rgba(255,240,184,0.35),0_10px_24px_-10px_rgba(217,155,38,0.45)]">
             <div class="flex items-center justify-between mb-3">
               <div class="w-10 h-10 rounded-xl bg-black/25 border border-gold-200/25 flex items-center justify-center text-gold-200">
@@ -520,7 +601,7 @@
 
       </section>
 
-      <!-- TAB 2: SALAS (PUBLIC ROOMS DIRECTORY) -->
+      <!-- TAB 2: SALAS -->
       <section id="view-salas" class="hidden view-enter space-y-3.5">
         <div class="flex items-center justify-between">
           <div>
@@ -532,7 +613,6 @@
           </button>
         </div>
 
-        <!-- Filter Pills -->
         <div class="flex items-center gap-2">
           <button onclick="window.setRoomFilter('all')" id="filter-all" class="room-filter-btn px-4 py-1.5 rounded-full text-xs font-bold transition-all bg-gold-400 text-stone-950 shadow-gold-glow">
             Todas
@@ -548,7 +628,7 @@
         <div id="salas-list" class="space-y-2.5 pb-14"></div>
       </section>
 
-      <!-- TAB 3: TORNEOS (COMPETITIVE EVENTS) -->
+      <!-- TAB 3: TORNEOS -->
       <section id="view-torneos" class="hidden view-enter space-y-3.5">
         <div>
           <h2 class="font-display font-black text-xl text-white tracking-tight">Torneos Oficiales</h2>
@@ -557,7 +637,7 @@
         <div id="torneos-list" class="space-y-3"></div>
       </section>
 
-      <!-- TAB 4: RANKING (PODIUM & LEADERBOARD) -->
+      <!-- TAB 4: RANKING -->
       <section id="view-ranking" class="hidden view-enter space-y-4">
         <div class="flex items-center justify-between">
           <div>
@@ -569,13 +649,9 @@
           </span>
         </div>
 
-        <!-- Top 3 Podium Dynamic Container -->
         <div id="podium-container" class="grid grid-cols-3 items-end gap-2 pt-3 pb-1"></div>
-
-        <!-- Leaderboard List -->
         <div id="ranking-list" class="space-y-2 pb-16"></div>
 
-        <!-- Sticky User Rank Bar -->
         <div class="fixed sm:absolute bottom-[82px] left-4 right-4 z-20 rounded-2xl p-3 border border-gold-400/35 bg-[#1D170F]/95 backdrop-blur-md shadow-[0_8px_28px_rgba(0,0,0,0.8)] flex items-center justify-between">
           <div class="flex items-center gap-3">
             <span id="myRankPos" class="font-display font-black text-sm text-gold-300 w-8 text-center">#1</span>
@@ -690,7 +766,7 @@
       </div>
     </div>
 
-    <!-- MATCHMAKING MODAL (Animated Domino Pulse Connected to Firebase Queue) -->
+    <!-- MATCHMAKING MODAL -->
     <div id="matchmaking-modal" class="hidden absolute inset-0 z-50 flex items-center justify-center px-5 bg-black/80 backdrop-blur-md">
       <div class="w-full max-w-[340px] rounded-[28px] p-6 border border-emerald-400/25 bg-gradient-to-b from-[#16241E] via-[#13110E] to-[#0D0B09] shadow-[0_24px_60px_rgba(0,0,0,0.9)] text-center">
 
@@ -769,134 +845,273 @@
   </div>
 
   <!-- =========================================================
-       3. VISTA MESA DE JUEGO 3D EN TIEMPO REAL
+       3. MESA 2D PRO (INTEGRADA CON FIREBASE MULTIJUGADOR)
        ========================================================= -->
-  <div id="viewGame" class="hidden w-full h-[100dvh] flex flex-col justify-between overflow-hidden bg-[#060907]">
+  <div id="viewGame" class="hidden relative w-full max-w-[920px] h-[100dvh] sm:h-[96dvh] sm:max-h-[900px] sm:rounded-[28px] sm:border sm:border-white/10 sm:bg-[#0B0E12]/90 sm:shadow-[0_30px_90px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden">
 
-    <!-- Top HUD -->
-    <header class="w-full glass-bar border-b border-white/10 px-3 py-1.5 flex items-center justify-between gap-2 z-30 shrink-0">
-      <button id="btnExitGame" class="btn-3d-dark px-3 py-1.5 rounded-xl text-xs font-bold text-stone-200 flex items-center gap-1.5">
-        <i class="fa-solid fa-door-open text-gold-300"></i>
-        <span class="hidden sm:inline">Salir</span>
-      </button>
-
-      <div class="flex items-center gap-3 bg-black/75 border border-gold-400/30 rounded-2xl px-3.5 py-1">
-        <div class="text-center">
-          <div id="hudTeamALabel" class="text-[9px] uppercase font-bold text-emerald-300">Nosotros</div>
-          <div id="hudScoreA" class="font-display text-lg font-black text-white leading-none">0</div>
-        </div>
-        <div class="flex flex-col items-center px-2.5 border-x border-white/10 min-w-[68px]">
-          <span id="hudClockSec" class="font-display text-xs font-black text-gold-300">25s</span>
-          <div class="w-12 h-1.5 bg-stone-800 rounded-full overflow-hidden mt-0.5">
-            <div id="hudClockBar" class="h-full bg-emerald-400 transition-all duration-300" style="width:100%"></div>
+    <!-- 1. TOP HUD BAR (Scoreboard, Hand #, Audio, Settings, Exit) -->
+    <header class="relative z-30 px-2.5 sm:px-4 pt-2 pb-1.5 flex items-center justify-between gap-2 shrink-0">
+      <!-- Scoreboard -->
+      <div class="hud-glass rounded-2xl px-3 py-1.5 flex items-center gap-2.5">
+        <div class="flex items-center gap-2">
+          <div class="text-center">
+            <div id="hud-label-us" class="text-[9px] font-extrabold uppercase tracking-wider text-emerald-400">Nosotros</div>
+            <div id="hud-score-us" class="font-display font-black text-lg leading-none text-white">0</div>
+          </div>
+          <span class="text-stone-500 font-display font-bold text-sm">—</span>
+          <div class="text-center">
+            <div id="hud-label-them" class="text-[9px] font-extrabold uppercase tracking-wider text-rose-400">Ellos</div>
+            <div id="hud-score-them" class="font-display font-black text-lg leading-none text-white">0</div>
           </div>
         </div>
-        <div class="text-center">
-          <div id="hudTeamBLabel" class="text-[9px] uppercase font-bold text-rose-300">Ellos</div>
-          <div id="hudScoreB" class="font-display text-lg font-black text-white leading-none">0</div>
+        <div class="h-6 w-[1px] bg-white/10"></div>
+        <div class="leading-tight">
+          <div id="hud-target-score" class="text-[9px] font-bold uppercase tracking-wider text-stone-400">Meta 200</div>
+          <div id="hud-hand-num" class="font-display font-bold text-[11px] text-gold-300">Mano #1</div>
         </div>
       </div>
 
+      <!-- Brand Mark -->
+      <div class="hidden md:flex items-baseline gap-1.5 select-none">
+        <span class="font-display font-black text-base tracking-tight text-white">Domino<span class="text-gold-300">Latino</span></span>
+        <span id="hud-room-code" class="text-[10px] font-extrabold tracking-widest text-stone-400">#----</span>
+      </div>
+
+      <!-- Utility Controls: Audio, Settings, Exit to Lobby -->
       <div class="flex items-center gap-1.5">
-        <button id="btnToggleColors" class="btn-3d-dark px-2.5 py-1.5 rounded-xl text-xs text-gold-300" title="Color de pintas">
-          <i class="fa-solid fa-palette"></i>
+        <button id="btn-sound" title="Sonido" class="hud-glass w-9 h-9 rounded-xl flex items-center justify-center text-emerald-400 active:scale-95 transition-transform">
+          <svg id="svg-sound-on" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+          </svg>
+          <svg id="svg-sound-off" class="hidden w-4 h-4 text-stone-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+          </svg>
         </button>
-        <button id="btnToggleAudio" class="btn-3d-dark px-2.5 py-1.5 rounded-xl text-xs text-emerald-400" title="Sonido">
-          <i id="audioIcon" class="fa-solid fa-volume-high"></i>
+
+        <button id="btn-open-settings" title="Ajustes de mesa" class="hud-glass w-9 h-9 rounded-xl flex items-center justify-center text-stone-200 hover:text-gold-300 active:scale-95 transition-all">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+        </button>
+
+        <button id="btn-exit-table" title="Salir al Lobby" class="hud-glass w-9 h-9 rounded-xl flex items-center justify-center text-stone-200 hover:text-rose-400 active:scale-95 transition-all">
+          <i class="fa-solid fa-door-open text-xs"></i>
         </button>
       </div>
     </header>
 
-    <!-- Paño Esmeralda + Asientos + Canvas Espiral -->
-    <main id="tableSurface" class="felt-table-pro flex-1 w-full relative overflow-hidden flex items-center justify-center">
-      <div class="felt-grain absolute inset-0"></div>
-
-      <!-- Asiento Norte -->
-      <div id="seatTopBox" class="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center">
-        <div id="seatTopCard" class="glass-card border-2 border-white/15 rounded-2xl px-3 py-1 flex items-center gap-2 shadow-xl transition">
-          <div id="seatTopAvatar" class="w-7 h-7 rounded-full bg-gold-500/20 border border-gold-400/40 text-gold-300 font-display font-black text-xs flex items-center justify-center">N</div>
-          <div>
-            <div id="seatTopName" class="text-xs font-extrabold text-white max-w-[110px] truncate">Rival</div>
-            <div id="seatTopPips" class="flex items-center gap-0.5 mt-0.5"></div>
+    <!-- 2. TOP SEAT: PARTNER IN 2v2 OR RIVAL IN 1v1 (Relative Seat 2) -->
+    <div class="relative z-20 flex justify-center px-3 pb-1 shrink-0">
+      <div id="seat-2" class="relative hud-glass rounded-full pl-1.5 pr-3.5 py-1 flex items-center gap-2.5">
+        <div class="relative w-9 h-9 flex items-center justify-center shrink-0">
+          <svg class="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 36 36">
+            <circle cx="18" cy="18" r="16" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2.5"/>
+            <circle id="clock-2" cx="18" cy="18" r="16" fill="none" stroke="#10B981" stroke-width="2.5" stroke-dasharray="100.5" stroke-dashoffset="100.5" stroke-linecap="round"/>
+          </svg>
+          <div id="avatar-2" class="w-7 h-7 rounded-full bg-emerald-950 border border-emerald-400/50 flex items-center justify-center font-display font-bold text-[11px] text-emerald-300">N</div>
+        </div>
+        <div class="leading-tight">
+          <div class="flex items-center gap-1.5">
+            <span id="name-2" class="text-xs font-bold text-white max-w-[120px] truncate">Jugador Norte</span>
+            <span id="role-2" class="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300">Pareja</span>
           </div>
-          <span id="seatTopCount" class="bg-black/60 border border-gold-400/35 text-gold-300 font-display text-xs font-black px-2 py-0.5 rounded-lg">7</span>
+          <div id="mini-hand-2" class="flex items-center gap-0.5 mt-0.5"></div>
         </div>
-        <div id="bubbleTop" class="h-5 mt-0.5 pointer-events-none"></div>
+        <div id="emote-2" class="pointer-events-none absolute left-1/2 top-full mt-1 z-40"></div>
       </div>
+    </div>
 
-      <!-- Asiento Oeste (2v2) -->
-      <div id="seatLeftBox" class="hidden absolute left-2 top-1/2 -translate-y-1/2 z-20 flex flex-col items-start">
-        <div id="seatLeftCard" class="glass-card border-2 border-white/15 rounded-2xl px-2.5 py-1.5 flex items-center gap-2 shadow-xl">
-          <span id="seatLeftName" class="text-[11px] font-bold text-white max-w-[68px] truncate">Oeste</span>
-          <span id="seatLeftCount" class="text-gold-300 font-display text-xs font-black">7</span>
+    <!-- 3. MIDDLE STAGE: LEFT RIVAL + 2D HIDPI CANVAS TABLE + RIGHT RIVAL -->
+    <main class="relative flex-1 flex items-center justify-center min-h-0 px-2 sm:px-3.5 py-1">
+
+      <!-- Left Rival (Relative Seat 3 - hidden in 1v1) -->
+      <div id="seat-3" class="relative z-20 hud-glass rounded-2xl py-2 px-1.5 flex flex-col items-center gap-1 w-[54px] sm:w-[66px] mr-1.5 sm:mr-2.5 shrink-0">
+        <div class="relative w-9 h-9 flex items-center justify-center">
+          <svg class="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 36 36">
+            <circle cx="18" cy="18" r="16" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2.5"/>
+            <circle id="clock-3" cx="18" cy="18" r="16" fill="none" stroke="#F43F5E" stroke-width="2.5" stroke-dasharray="100.5" stroke-dashoffset="100.5" stroke-linecap="round"/>
+          </svg>
+          <div id="avatar-3" class="w-7 h-7 rounded-full bg-rose-950 border border-rose-400/50 flex items-center justify-center font-display font-bold text-[11px] text-rose-300">O</div>
         </div>
-        <div id="bubbleLeft" class="h-5 pointer-events-none"></div>
-      </div>
-
-      <!-- Asiento Este (2v2) -->
-      <div id="seatRightBox" class="hidden absolute right-2 top-1/2 -translate-y-1/2 z-20 flex flex-col items-end">
-        <div id="seatRightCard" class="glass-card border-2 border-white/15 rounded-2xl px-2.5 py-1.5 flex items-center gap-2 shadow-xl">
-          <span id="seatRightCount" class="text-gold-300 font-display text-xs font-black">7</span>
-          <span id="seatRightName" class="text-[11px] font-bold text-white max-w-[68px] truncate">Este</span>
+        <span id="name-3" class="text-[10px] font-bold text-stone-200 truncate w-full text-center">Oeste</span>
+        <div class="flex items-center gap-1 text-[11px] font-display font-extrabold text-gold-300">
+          <span class="mini-back"></span>
+          <span id="count-3">7</span>
         </div>
-        <div id="bubbleRight" class="h-5 pointer-events-none"></div>
+        <div id="emote-3" class="pointer-events-none absolute left-1/2 -top-2 z-40"></div>
       </div>
 
-      <!-- Canvas Espiral -->
-      <div id="canvasContainer" class="w-full h-full relative">
-        <canvas id="dominoCanvas" class="block w-full h-full"></canvas>
+      <!-- 2D HiDPI CANVAS TABLE -->
+      <div class="table-frame flex-1 h-full min-w-0">
+        <div class="table-canvas-wrap">
+          <canvas id="board-canvas"></canvas>
+
+          <!-- Floating Center Event Banner (PASO, CAPICÚA, PASO CORRIDO, DOMINÓ) -->
+          <div id="banner-layer" class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4"></div>
+        </div>
       </div>
 
-      <!-- Selector Extremo Izq / Der -->
-      <div id="branchBanner" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-30 glass-card border-2 border-gold-400 rounded-2xl px-3.5 py-2 shadow-2xl flex items-center gap-2">
-        <button id="btnChooseLeft" class="btn-3d-emerald px-3 py-1.5 rounded-xl font-display font-black text-xs">⬅ Izq <span id="lblLeftEnd"></span></button>
-        <button id="btnChooseRight" class="btn-3d-gold px-3 py-1.5 rounded-xl font-display font-black text-xs">Der <span id="lblRightEnd"></span> ➡</button>
-        <button id="btnCancelBranch" class="btn-3d-dark text-xs px-2.5 py-1.5 rounded-xl">✕</button>
+      <!-- Right Rival (Relative Seat 1 - hidden in 1v1) -->
+      <div id="seat-1" class="relative z-20 hud-glass rounded-2xl py-2 px-1.5 flex flex-col items-center gap-1 w-[54px] sm:w-[66px] ml-1.5 sm:ml-2.5 shrink-0">
+        <div class="relative w-9 h-9 flex items-center justify-center">
+          <svg class="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 36 36">
+            <circle cx="18" cy="18" r="16" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2.5"/>
+            <circle id="clock-1" cx="18" cy="18" r="16" fill="none" stroke="#F43F5E" stroke-width="2.5" stroke-dasharray="100.5" stroke-dashoffset="100.5" stroke-linecap="round"/>
+          </svg>
+          <div id="avatar-1" class="w-7 h-7 rounded-full bg-rose-950 border border-rose-400/50 flex items-center justify-center font-display font-bold text-[11px] text-rose-300">E</div>
+        </div>
+        <span id="name-1" class="text-[10px] font-bold text-stone-200 truncate w-full text-center">Este</span>
+        <div class="flex items-center gap-1 text-[11px] font-display font-extrabold text-gold-300">
+          <span class="mini-back"></span>
+          <span id="count-1">7</span>
+        </div>
+        <div id="emote-1" class="pointer-events-none absolute left-1/2 -top-2 z-40"></div>
       </div>
 
-      <!-- Callout Central -->
-      <div id="centerCallout" class="hidden absolute top-1/2 left-1/2 z-40 pointer-events-none text-center">
-        <div id="calloutTitle" class="font-display text-2xl sm:text-4xl font-black text-gold-300 drop-shadow-[0_6px_14px_rgba(0,0,0,0.95)] whitespace-nowrap">¡CAPICÚA!</div>
-        <div id="calloutSub" class="text-xs font-bold text-white bg-black/80 border border-gold-400/50 px-3 py-0.5 rounded-full inline-block mt-1">Jugada Maestra</div>
-      </div>
-
-      <div id="bubbleBottom" class="absolute bottom-2 left-1/2 -translate-x-1/2 z-25 pointer-events-none"></div>
     </main>
 
-    <!-- Atril Inferior 3D + Botones Pozo/Paso + Frases Dominicanas -->
-    <footer class="wooden-rack-pro w-full shrink-0 flex flex-col items-center">
-      <div class="w-full max-w-2xl px-3 pt-1.5 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <div id="seatBottomCard" class="w-7 h-7 rounded-full bg-gradient-to-br from-gold-300 to-gold-600 text-stone-950 font-display font-black text-[10px] flex items-center justify-center border-2 border-transparent">TÚ</div>
-          <span id="turnStatusText" class="text-xs font-extrabold text-emerald-400">Esperando turno...</span>
+    <!-- 4. BOTTOM PLAYER DOCK (Status, Draw/Pass Button, Emotes & Ivory Hand Tray) -->
+    <footer class="relative z-30 px-2.5 sm:px-4 pt-1 pb-2.5 shrink-0">
+      <div class="flex items-center justify-between gap-2 mb-1.5 px-0.5">
+        <!-- Human Seat Badge (Relative Seat 0) -->
+        <div id="seat-0" class="relative hud-glass rounded-full pl-1.5 pr-3 py-1 flex items-center gap-2">
+          <div class="relative w-8 h-8 flex items-center justify-center shrink-0">
+            <svg class="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 36 36">
+              <circle cx="18" cy="18" r="16" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2.6"/>
+              <circle id="clock-0" cx="18" cy="18" r="16" fill="none" stroke="#D4AF37" stroke-width="2.6" stroke-dasharray="100.5" stroke-dashoffset="100.5" stroke-linecap="round"/>
+            </svg>
+            <div id="avatar-0" class="w-6 h-6 rounded-full bg-gradient-to-br from-gold-300 to-amber-600 flex items-center justify-center font-display font-black text-[10px] text-stone-950">TÚ</div>
+          </div>
+          <div class="leading-tight">
+            <div class="flex items-center gap-1.5">
+              <span id="name-0" class="text-xs font-bold text-white">Jugador</span>
+              <span id="your-turn-pill" class="hidden text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-gold-400 text-stone-950">Tu turno</span>
+            </div>
+            <div id="turn-status-text" class="text-[10px] text-stone-400 font-medium">Esperando turno...</div>
+          </div>
+          <div id="emote-0" class="pointer-events-none absolute left-1/2 -top-3 z-40"></div>
         </div>
+
         <div class="flex items-center gap-1.5">
-          <button id="btnDrawBoneyard" class="hidden btn-3d-gold text-xs px-3 py-1.5 rounded-xl font-display font-black animate-pulse">
-            <i class="fa-solid fa-layer-group mr-1"></i> Robar (<span id="boneyardCount">14</span>)
+          <!-- Draw Boneyard Button (1v1 when blocked) -->
+          <button id="btnDrawBoneyard" class="hidden btn-gold px-3.5 py-2 rounded-xl font-display font-black text-xs uppercase tracking-wider flex items-center gap-1.5 animate-pulse">
+            <span>🎲 ROBAR (<span id="boneyardCount">14</span>)</span>
           </button>
-          <button id="btnPassTurn" class="hidden bg-rose-600 text-white font-display font-black text-xs px-3.5 py-1.5 rounded-xl shadow animate-pulse">
-            <i class="fa-solid fa-hand mr-1"></i> ¡PASO!
+
+          <!-- Pass Action Button (when blocked) -->
+          <button id="btn-pass" class="hidden btn-gold px-3.5 py-2 rounded-xl font-display font-black text-xs uppercase tracking-wider flex items-center gap-1.5 animate-pulse">
+            <span>✊ TOC TOC • PASAR</span>
           </button>
+
+          <!-- Dominican Quick Emotes Button -->
+          <div class="relative">
+            <button id="btn-emote-toggle" title="Reacciones rápidas" class="hud-glass w-9 h-9 rounded-xl flex items-center justify-center text-base hover:border-gold-400/50 active:scale-95 transition-transform">
+              💬
+            </button>
+            <div id="emote-popover" class="hidden absolute bottom-11 right-0 z-50 hud-glass rounded-2xl p-2 grid grid-cols-3 gap-1.5 w-[225px] border border-gold-400/30 shadow-2xl">
+              <button onclick="window.sendQuickChat('¡Buena! 👏')" class="py-1.5 px-2 rounded-xl bg-white/[0.06] hover:bg-emerald-500/20 text-[11px] font-bold text-emerald-200">¡Buena!</button>
+              <button onclick="window.sendQuickChat('¡Trancao! 🔒')" class="py-1.5 px-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 text-[11px] font-bold text-rose-200">¡Trancao!</button>
+              <button onclick="window.sendQuickChat('¡A llorar! 😂')" class="py-1.5 px-2 rounded-xl bg-white/[0.06] hover:bg-gold-400/20 text-[11px] font-bold text-gold-200">¡A llorar!</button>
+              <button onclick="window.sendQuickChat('¡Capicúa! 🔥')" class="py-1.5 px-2 rounded-xl bg-white/[0.06] hover:bg-amber-500/20 text-[11px] font-bold text-amber-200">¡Capicúa!</button>
+              <button onclick="window.sendQuickChat('¡Agua! 💧')" class="py-1.5 px-2 rounded-xl bg-white/[0.06] hover:bg-sky-500/20 text-[11px] font-bold text-sky-200">¡Agua!</button>
+              <button onclick="window.sendQuickChat('¡Paso! ✋')" class="py-1.5 px-2 rounded-xl bg-white/[0.06] hover:bg-white/15 text-[11px] font-bold text-stone-200">¡Paso!</button>
+            </div>
+          </div>
         </div>
       </div>
 
-      <!-- Atril de Fichas -->
-      <div id="playerHandRack" class="w-full flex items-center justify-center gap-1.5 px-2 py-2 overflow-x-auto no-scrollbar min-h-[84px]"></div>
-
-      <!-- Chat Rápido Dominicano -->
-      <div class="w-full px-2 pb-1 flex items-center justify-center gap-1.5 overflow-x-auto no-scrollbar">
-        <button onclick="window.sendQuickChat('¡Paso! ✋')" class="btn-3d-dark text-[10px] font-bold px-2.5 py-1 rounded-lg shrink-0">¡Paso!</button>
-        <button onclick="window.sendQuickChat('¡Agua! 💧')" class="btn-3d-dark text-[10px] font-bold px-2.5 py-1 rounded-lg shrink-0">¡Agua!</button>
-        <button onclick="window.sendQuickChat('¡Capicúa! 🔥')" class="btn-3d-dark text-[10px] font-bold px-2.5 py-1 rounded-lg shrink-0">¡Capicúa!</button>
-        <button onclick="window.sendQuickChat('¡Trancado! 🔒')" class="btn-3d-dark text-[10px] font-bold px-2.5 py-1 rounded-lg shrink-0">¡Trancado!</button>
-        <button onclick="window.sendQuickChat('¡A correr! 🏃')" class="btn-3d-dark text-[10px] font-bold px-2.5 py-1 rounded-lg shrink-0">¡A correr!</button>
-      </div>
+      <!-- Hand Tray -->
+      <div id="hand-tray" class="hud-glass rounded-[20px] h-[94px] sm:h-[104px] px-2 flex items-center justify-center gap-1.5 sm:gap-2.5 overflow-x-auto no-scrollbar"></div>
     </footer>
+
+    <!-- Floating Drag Ghost -->
+    <div id="drag-ghost" class="hidden pointer-events-none fixed z-50" style="transform: translate(-50%, -50%) scale(1.1);"></div>
+
+    <!-- 5. SETTINGS MODAL (Felt Theme, Pip Style) -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+      <div class="hud-glass w-full max-w-sm rounded-[26px] p-5 border border-gold-400/30">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="font-display font-black text-lg text-white">Ajustes de Mesa</h3>
+          <button onclick="document.getElementById('settings-modal').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-stone-300 hover:text-white">✕</button>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-stone-400 mb-2">Tapete de Fieltro</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button onclick="window.setFeltTheme('emerald')" id="set-felt-emerald" class="felt-opt py-2.5 px-2 rounded-xl text-xs font-bold border border-gold-400 bg-gold-500/15 text-white flex flex-col items-center gap-1">
+                <span class="w-4 h-4 rounded-full bg-emerald-600 border border-white/40"></span>
+                <span>Esmeralda</span>
+              </button>
+              <button onclick="window.setFeltTheme('navy')" id="set-felt-navy" class="felt-opt py-2.5 px-2 rounded-xl text-xs font-bold border border-white/10 bg-white/[0.04] text-stone-300 flex flex-col items-center gap-1">
+                <span class="w-4 h-4 rounded-full bg-blue-900 border border-white/40"></span>
+                <span>Azul Noche</span>
+              </button>
+              <button onclick="window.setFeltTheme('wine')" id="set-felt-wine" class="felt-opt py-2.5 px-2 rounded-xl text-xs font-bold border border-white/10 bg-white/[0.04] text-stone-300 flex flex-col items-center gap-1">
+                <span class="w-4 h-4 rounded-full bg-rose-900 border border-white/40"></span>
+                <span>Caoba</span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-stone-400 mb-2">Estilo de Puntos (Pips)</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="window.setPipStyle('color')" id="set-pip-color" class="pip-opt py-2.5 rounded-xl text-xs font-bold border border-gold-400 bg-gold-500/15 text-gold-200">
+                Colores (Torneo)
+              </button>
+              <button onclick="window.setPipStyle('classic')" id="set-pip-classic" class="pip-opt py-2.5 rounded-xl text-xs font-bold border border-white/10 bg-white/[0.04] text-stone-300">
+                Clásicos (Negros)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button onclick="document.getElementById('settings-modal').classList.add('hidden')" class="btn-gold w-full py-3 rounded-xl font-display font-black text-xs uppercase tracking-wider mt-5">
+          Listo
+        </button>
+      </div>
+    </div>
+
+    <!-- 6. END-OF-HAND / MATCH SUMMARY MODAL -->
+    <div id="summary-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+      <div class="hud-glass w-full max-w-md rounded-[26px] p-5 border border-gold-400/35">
+        <div class="text-center mb-4">
+          <div id="sum-badge" class="inline-flex items-center px-3 py-1 rounded-full bg-gold-400/15 border border-gold-400/35 text-gold-300 text-xs font-extrabold uppercase tracking-wider mb-2">
+            ¡Dominó!
+          </div>
+          <h2 id="sum-title" class="font-display font-black text-2xl text-white">Nosotros ganamos la mano</h2>
+          <p id="sum-subtitle" class="text-xs text-stone-400 mt-1">+42 puntos sumados</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 mb-4">
+          <div class="rounded-2xl p-3 bg-emerald-500/10 border border-emerald-400/25 text-center">
+            <div id="sum-label-us" class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Nosotros</div>
+            <div id="sum-us" class="font-display font-black text-2xl text-white mt-0.5">0</div>
+          </div>
+          <div class="rounded-2xl p-3 bg-rose-500/10 border border-rose-400/25 text-center">
+            <div id="sum-label-them" class="text-[10px] font-bold uppercase tracking-wider text-rose-300">Ellos</div>
+            <div id="sum-them" class="font-display font-black text-2xl text-white mt-0.5">0</div>
+          </div>
+        </div>
+
+        <div id="sum-hands" class="space-y-2 mb-5 max-h-[210px] overflow-y-auto pr-1"></div>
+
+        <div class="flex gap-2.5">
+          <button id="btnResLobby" class="btn-3d-dark px-4 py-3.5 rounded-2xl font-bold text-xs text-stone-200">
+            Lobby
+          </button>
+          <button id="btnResNext" class="btn-gold flex-1 py-3.5 rounded-2xl font-display font-black text-sm uppercase tracking-wider">
+            Siguiente Mano
+          </button>
+        </div>
+      </div>
+    </div>
+
   </div>
 
-  <!-- =========================================================
-       MODALES: EDITAR APODO & ACTA DE FIN DE MANO
-       ========================================================= -->
+  <!-- MODAL EDITAR APODO -->
   <div id="modalNickname" class="hidden fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
     <div class="glass-card rounded-3xl max-w-sm w-full p-5 space-y-4 border border-gold-400/30">
       <h3 class="font-display font-black text-lg text-white">Tu Apodo en DominoLatino</h3>
@@ -905,30 +1120,6 @@
       <div class="flex justify-end gap-2">
         <button onclick="document.getElementById('modalNickname').classList.add('hidden')" class="btn-3d-dark text-xs font-bold px-4 py-2.5 rounded-xl">Cancelar</button>
         <button id="btnSaveNick" class="btn-3d-gold text-xs font-display font-black px-5 py-2.5 rounded-xl uppercase">Guardar</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="modalResult" class="hidden fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
-    <div class="glass-card rounded-3xl max-w-sm w-full p-5 text-center space-y-4 border border-gold-400/35">
-      <span class="text-[10px] font-black uppercase tracking-widest text-gold-300">Acta de la Mano #<span id="resHandNum">1</span></span>
-      <h3 id="resTitle" class="font-display text-2xl font-black text-white">¡DOMINÓ!</h3>
-      <p id="resSubtitle" class="text-xs text-emerald-300 font-bold"></p>
-      <p id="resBreakdown" class="text-[11px] text-gold-200/90"></p>
-      <div class="grid grid-cols-2 gap-2 bg-black/50 p-3 rounded-2xl border border-white/10">
-        <div>
-          <div id="resLabelA" class="text-[10px] font-bold text-emerald-300">Nosotros</div>
-          <div id="resScoreA" class="font-display text-2xl font-black text-white">0</div>
-        </div>
-        <div class="border-l border-white/10">
-          <div id="resLabelB" class="text-[10px] font-bold text-rose-300">Ellos</div>
-          <div id="resScoreB" class="font-display text-2xl font-black text-white">0</div>
-        </div>
-      </div>
-      <div id="resHandsReveal" class="space-y-1.5 max-h-36 overflow-y-auto bg-black/40 p-2.5 rounded-xl border border-white/10 text-left text-[11px]"></div>
-      <div class="flex gap-2">
-        <button id="btnResLobby" class="btn-3d-dark font-bold text-xs px-4 py-3 rounded-xl">Lobby</button>
-        <button id="btnResNext" class="btn-3d-gold flex-1 font-display font-black text-xs py-3 rounded-xl uppercase">Siguiente Mano ➡</button>
       </div>
     </div>
   </div>

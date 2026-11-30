@@ -1,349 +1,696 @@
 // =====================================================================
-// DominoLatino.es — Motor Gráfico Canvas 2D (Mobile-First Pro)
+// DominoLatino DO • Motor 2D HiDPI 60FPS (S-Snake Layout + Smooth Camera)
 // =====================================================================
 
-export const PIP_COLORS = {
-    0: '#1c1917',
-    1: '#2563eb',
-    2: '#15803d',
-    3: '#dc2626',
-    4: '#d97706',
-    5: '#7c3aed',
-    6: '#0f766e'
+export const FELT_PALETTES = {
+    emerald: { center: '#136B4B', mid: '#0B4B35', edge: '#05251A' },
+    navy:    { center: '#1A3A63', mid: '#102644', edge: '#071324' },
+    wine:    { center: '#6D202C', mid: '#48121B', edge: '#22070C' },
 };
 
-export const PIP_LAYOUTS = {
+export const TOURNAMENT_PIP_COLORS = {
+    1: '#C81E1E',
+    2: '#1D4ED8',
+    3: '#047857',
+    4: '#854D0E',
+    5: '#6D28D9',
+    6: '#111827',
+};
+
+export const PIP_COORDS_NORM = {
     0: [],
     1: [[0, 0]],
-    2: [[-0.58, -0.58], [0.58, 0.58]],
-    3: [[-0.58, -0.58], [0, 0], [0.58, 0.58]],
-    4: [[-0.58, -0.58], [0.58, -0.58], [-0.58, 0.58], [0.58, 0.58]],
-    5: [[-0.58, -0.58], [0.58, -0.58], [0, 0], [-0.58, 0.58], [0.58, 0.58]],
-    6: [[-0.58, -0.64], [0.58, -0.64], [-0.58, 0], [0.58, 0], [-0.58, 0.64], [0.58, 0.64]]
+    2: [[-1, -1], [1, 1]],
+    3: [[-1, -1], [0, 0], [1, 1]],
+    4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
+    5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
+    6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]],
 };
 
-export function createTileSVG(a, b, useColoredPips = false) {
-    const colA = useColoredPips ? PIP_COLORS[a] : '#171717';
-    const colB = useColoredPips ? PIP_COLORS[b] : '#171717';
-    const uid = `${a}${b}_${Math.floor(Math.random() * 99999)}`;
+export const TILE_L = 76; // Exact 2:1 proportion
+export const TILE_W = 38;
+export const TILE_GAP = 2;
 
-    const drawPips = (val, cx, cy, size, col) => (PIP_LAYOUTS[val] || []).map(([px, py]) => {
-        const x = cx + px * (size * 0.36);
-        const y = cy + py * (size * 0.36);
-        const r = size * 0.112;
-        return `
-            <circle cx="${x}" cy="${y + 0.6}" r="${r}" fill="rgba(255,255,255,0.55)"/>
-            <circle cx="${x}" cy="${y}" r="${r}" fill="${col}"/>
-        `;
-    }).join('');
-
-    return `
-    <svg viewBox="0 0 46 88" class="w-[40px] h-[74px] sm:w-[46px] sm:h-[84px] block pointer-events-none">
-        <defs>
-            <radialGradient id="pin_${uid}" cx="35%" cy="35%" r="65%">
-                <stop offset="0%" stop-color="#fef08a"/>
-                <stop offset="60%" stop-color="#cda250"/>
-                <stop offset="100%" stop-color="#713f12"/>
-            </radialGradient>
-        </defs>
-        <line x1="5" y1="44" x2="41" y2="44" stroke="#857150" stroke-width="2.2" stroke-linecap="round"/>
-        <circle cx="23" cy="44" r="3.4" fill="url(#pin_${uid})" stroke="#422006" stroke-width="0.6"/>
-        ${drawPips(a, 23, 22, 35, colA)}
-        ${drawPips(b, 23, 66, 35, colB)}
-    </svg>`;
-}
-
-function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
-}
-
-function drawHalfPips(ctx, val, cx, cy, boxSize, rot90, useColoredPips) {
-    const col = useColoredPips ? PIP_COLORS[val] : '#171717';
-    const rad = boxSize * 0.098;
-    const spread = boxSize * 0.31;
-    (PIP_LAYOUTS[val] || []).forEach(([px, py]) => {
-        const x = cx + (rot90 ? -py : px) * spread;
-        const y = cy + (rot90 ? px : py) * spread;
-        ctx.beginPath();
-        ctx.arc(x, y + 0.65, rad, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.4)';
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(x, y, rad, 0, Math.PI * 2);
-        ctx.fillStyle = col;
-        ctx.fill();
-    });
-}
-
-function drawTile3D(ctx, x, y, w, h, orient, v1, v2, isLast, useColoredPips, isGhost = false, isHovered = false) {
-    ctx.save();
-    ctx.translate(x, y);
-    const r = Math.min(w, h) * 0.16;
-
-    if (isGhost) {
-        ctx.shadowColor = isHovered ? 'rgba(34,197,94,0.95)' : 'rgba(74,222,128,0.75)';
-        ctx.shadowBlur = isHovered ? 24 : 14;
-        ctx.fillStyle = isHovered ? 'rgba(34,197,94,0.34)' : 'rgba(34,197,94,0.16)';
-        roundRect(ctx, -w / 2, -h / 2, w, h, r);
-        ctx.fill();
-        ctx.lineWidth = isHovered ? 3 : 2;
-        ctx.setLineDash(isHovered ? [] : [5, 4]);
-        ctx.strokeStyle = isHovered ? '#4ade80' : '#86efac';
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-        return;
-    }
-
-    // Extrusión 3D + sombra realista sobre el paño
-    ctx.shadowColor = 'rgba(0,0,0,0.68)';
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetX = 1.5;
-    ctx.shadowOffsetY = 4.5;
-
-    const depth = Math.max(3, Math.min(w, h) * 0.14);
-    ctx.fillStyle = '#927f5e';
-    roundRect(ctx, -w / 2 + 1, -h / 2 + depth, w, h, r);
-    ctx.fill();
-
-    // Cara superior de marfil
-    ctx.shadowColor = 'transparent';
-    const grad = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
-    grad.addColorStop(0, '#fffdf9');
-    grad.addColorStop(0.55, '#f9f2e2');
-    grad.addColorStop(1, '#e3d5b8');
-    ctx.fillStyle = grad;
-    roundRect(ctx, -w / 2, -h / 2, w, h, r);
-    ctx.fill();
-
-    // Borde dorado si es la última ficha jugada
-    ctx.lineWidth = isLast ? 2.6 : 1.1;
-    ctx.strokeStyle = isLast ? '#f5d078' : '#d2c2a3';
-    ctx.stroke();
-
-    // Línea divisoria central
-    ctx.beginPath();
-    if (orient === 'V') {
-        ctx.moveTo(-w * 0.38, 0);
-        ctx.lineTo(w * 0.38, 0);
-    } else {
-        ctx.moveTo(0, -h * 0.38);
-        ctx.lineTo(0, h * 0.38);
-    }
-    ctx.strokeStyle = '#7c6a4c';
-    ctx.lineWidth = 1.7;
-    ctx.stroke();
-
-    // Perno de bronce central
-    const pr = Math.min(w, h) * 0.068;
-    ctx.beginPath();
-    ctx.arc(0, 0, pr, 0, Math.PI * 2);
-    ctx.fillStyle = '#cda250';
-    ctx.fill();
-
-    if (orient === 'V') {
-        drawHalfPips(ctx, v1, 0, -h / 4, w, false, useColoredPips);
-        drawHalfPips(ctx, v2, 0, h / 4, w, false, useColoredPips);
-    } else {
-        drawHalfPips(ctx, v1, -w / 4, 0, h, true, useColoredPips);
-        drawHalfPips(ctx, v2, w / 4, 0, h, true, useColoredPips);
-    }
-
-    ctx.restore();
-}
-
-export function renderDominoBoard({ canvas, ctx, containerRect, room, dragState, useColoredPips }) {
-    const viewW = containerRect.width;
-    const viewH = containerRect.height;
-    ctx.clearRect(0, 0, viewW, viewH);
-
-    if (!room) return;
-    const chain = room.boardChain || [];
-    const S = Math.max(20, Math.min(34, Math.min(viewW, viewH) * 0.072));
-    const L = S * 2;
-    const gap = 2.2;
-
-    dragState.dropZones = [];
-
-    // Mesa vacía (primera ficha)
-    if (chain.length === 0) {
-        if (dragState.active && dragState.validSides.includes('root') && dragState.tile) {
-            const isD = dragState.tile.a === dragState.tile.b;
-            ctx.save();
-            ctx.translate(viewW / 2, viewH / 2);
-            drawTile3D(
-                ctx, 0, 0,
-                isD ? S : L, isD ? L : S,
-                isD ? 'V' : 'H',
-                dragState.tile.a, dragState.tile.b,
-                false, useColoredPips, true, dragState.hoveredSide === 'root'
-            );
-            ctx.restore();
-            dragState.dropZones.push({
-                side: 'root',
-                sx: containerRect.left + viewW / 2,
-                sy: containerRect.top + viewH / 2
-            });
+export function buildHandTileHTML(a, b, pipStyle = 'color') {
+    const pipIndices = {
+        0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8],
+        4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8],
+    };
+    const half = (val) => {
+        const active = pipIndices[val] || [];
+        const col = pipStyle === 'color' ? (TOURNAMENT_PIP_COLORS[val] || '#18181B') : '#18181B';
+        let cells = '';
+        for (let i = 0; i < 9; i++) {
+            cells += active.includes(i)
+                ? `<span class="ivory-pip" style="background:${col}"></span>`
+                : `<span></span>`;
         }
-        return;
-    }
+        return `<div class="ivory-half">${cells}</div>`;
+    };
+    return `<div class="ivory-tile">${half(a)}${half(b)}</div>`;
+}
 
-    const marginX = Math.max(46, viewW * 0.13);
-    const marginY = Math.max(58, viewH * 0.15);
-    const minX = -viewW / 2 + marginX;
-    const maxX = viewW / 2 - marginX;
-    const minY = -viewH / 2 + marginY;
-    const maxY = viewH / 2 - marginY;
+export class DominoBoardEngine {
+    constructor(canvas, settingsRef) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.settings = settingsRef;
+        this.feltNoisePattern = null;
 
-    const root = chain[0];
-    const leftTiles = chain.filter(t => t.side === 'left');
-    const rightTiles = chain.filter(t => t.side === 'right');
-    const lastT = chain[chain.length - 1];
-    const items = [];
-
-    const rDbl = root.a === root.b;
-    const rw = rDbl ? S : L;
-    const rh = rDbl ? L : S;
-    items.push({
-        x: 0, y: 0, w: rw, h: rh,
-        orient: rDbl ? 'V' : 'H',
-        v1: root.a, v2: root.b,
-        isLast: root === lastT
-    });
-
-    function buildBranch(tiles, startDir, sx, sy) {
-        let dir = startDir;
-        let cx = sx;
-        let cy = sy;
-
-        const step = (tile, pushIt = true) => {
-            let turned = false;
-            if (dir === 'E' && cx + L > maxX) { dir = cy > 0 ? 'N' : 'S'; turned = true; }
-            else if (dir === 'W' && cx - L < minX) { dir = cy < 0 ? 'S' : 'N'; turned = true; }
-            else if (dir === 'S' && cy + L > maxY) { dir = cx < 0 ? 'E' : 'W'; turned = true; }
-            else if (dir === 'N' && cy - L < minY) { dir = cx > 0 ? 'W' : 'E'; turned = true; }
-
-            const perp = tile.isDouble && !turned;
-            let w, h, orient, v1, v2, x, y;
-
-            if (dir === 'E') {
-                orient = perp ? 'V' : 'H';
-                w = orient === 'H' ? L : S;
-                h = orient === 'H' ? S : L;
-                x = cx + gap + w / 2;
-                y = cy;
-                cx = x + w / 2;
-                v1 = tile.inVal;
-                v2 = tile.outVal;
-            } else if (dir === 'W') {
-                orient = perp ? 'V' : 'H';
-                w = orient === 'H' ? L : S;
-                h = orient === 'H' ? S : L;
-                x = cx - gap - w / 2;
-                y = cy;
-                cx = x - w / 2;
-                v1 = tile.outVal;
-                v2 = tile.inVal;
-            } else if (dir === 'S') {
-                orient = perp ? 'H' : 'V';
-                w = orient === 'V' ? S : L;
-                h = orient === 'V' ? L : S;
-                x = cx;
-                y = cy + gap + h / 2;
-                cy = y + h / 2;
-                v1 = tile.inVal;
-                v2 = tile.outVal;
-            } else {
-                orient = perp ? 'H' : 'V';
-                w = orient === 'V' ? S : L;
-                h = orient === 'V' ? L : S;
-                x = cx;
-                y = cy - gap - h / 2;
-                cy = y - h / 2;
-                v1 = tile.outVal;
-                v2 = tile.inVal;
-            }
-
-            const obj = { x, y, w, h, orient, v1, v2, isLast: tile === lastT };
-            if (pushIt) items.push(obj);
-            return obj;
+        this.cam = {
+            x: 0, y: 0, scale: 1,
+            targetX: 0, targetY: 0, targetScale: 1,
         };
 
-        tiles.forEach(t => step(t, true));
-        return { step };
+        this.layoutCache = { placed: [], leftGhost: null, rightGhost: null };
+        this.flyingAnim = null;
+        this.ripples = [];
+        this.hoveredGhostSide = null;
+
+        // Current snapshot data from room
+        this.boardChain = [];
+        this.leftEnd = null;
+        this.rightEnd = null;
+        this.activeGhostSides = { left: false, right: false };
+        this.previewTile = { a: 0, b: 1 };
+
+        this.buildFeltNoisePattern();
+        this.startLoop();
     }
 
-    const leftB = buildBranch(leftTiles, 'W', -rw / 2, 0);
-    const rightB = buildBranch(rightTiles, 'E', rw / 2, 0);
-
-    const ghosts = [];
-    if (dragState.active && dragState.tile) {
-        const t = dragState.tile;
-        if (dragState.validSides.includes('left')) {
-            const g = leftB.step({
-                a: t.a, b: t.b,
-                inVal: room.leftEnd,
-                outVal: t.a === room.leftEnd ? t.b : t.a,
-                isDouble: t.a === t.b
-            }, false);
-            g.side = 'left';
-            ghosts.push(g);
+    buildFeltNoisePattern() {
+        const off = document.createElement('canvas');
+        off.width = 64;
+        off.height = 64;
+        const octx = off.getContext('2d');
+        const img = octx.createImageData(64, 64);
+        for (let i = 0; i < img.data.length; i += 4) {
+            const v = Math.random() > 0.5 ? 255 : 0;
+            img.data[i] = v;
+            img.data[i + 1] = v;
+            img.data[i + 2] = v;
+            img.data[i + 3] = Math.floor(Math.random() * 11);
         }
-        if (dragState.validSides.includes('right')) {
-            const g = rightB.step({
-                a: t.a, b: t.b,
-                inVal: room.rightEnd,
-                outVal: t.a === room.rightEnd ? t.b : t.a,
-                isDouble: t.a === t.b
-            }, false);
-            g.side = 'right';
-            ghosts.push(g);
-        }
+        octx.putImageData(img, 0, 0);
+        this.feltNoisePattern = this.ctx.createPattern(off, 'repeat');
     }
 
-    // Auto-Zoom inteligente para que nunca se corte una ficha en pantallas pequeñas
-    let minBx = Infinity, maxBx = -Infinity, minBy = Infinity, maxBy = -Infinity;
-    [...items, ...ghosts].forEach(it => {
-        minBx = Math.min(minBx, it.x - it.w / 2);
-        maxBx = Math.max(maxBx, it.x + it.w / 2);
-        minBy = Math.min(minBy, it.y - it.h / 2);
-        maxBy = Math.max(maxBy, it.y + it.h / 2);
-    });
+    resizeCanvas(instant = true) {
+        if (!this.canvas || !this.canvas.parentElement) return;
+        const rect = this.canvas.parentElement.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        this.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        this.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.recomputeLayoutAndCamera(instant);
+    }
 
-    const contentW = Math.max(1, maxBx - minBx + 36);
-    const contentH = Math.max(1, maxBy - minBy + 36);
-    const scale = Math.min(1.12, Math.min((viewW - 24) / contentW, (viewH - 36) / contentH));
-    const offX = (minBx + maxBx) / 2;
-    const offY = (minBy + maxBy) / 2;
+    // Converts chronological room.boardChain (root, left, right) into ordered array with anchor
+    buildOrderedBoard(chain) {
+        if (!chain || chain.length === 0) return { ordered: [], anchorIdx: -1 };
+        const ordered = [];
+        let anchorIdx = 0;
 
-    ctx.save();
-    ctx.translate(viewW / 2, viewH / 2);
-    ctx.scale(scale, scale);
-    ctx.translate(-offX, -offY);
-
-    items.forEach(it => {
-        drawTile3D(ctx, it.x, it.y, it.w, it.h, it.orient, it.v1, it.v2, it.isLast, useColoredPips, false, false);
-    });
-
-    ghosts.forEach(g => {
-        drawTile3D(ctx, g.x, g.y, g.w, g.h, g.orient, g.v1, g.v2, false, useColoredPips, true, dragState.hoveredSide === g.side);
-        dragState.dropZones.push({
-            side: g.side,
-            sx: containerRect.left + viewW / 2 + (g.x - offX) * scale,
-            sy: containerRect.top + viewH / 2 + (g.y - offY) * scale
+        chain.forEach((item, idx) => {
+            if (idx === 0 || item.side === 'root') {
+                ordered.push({
+                    a: item.a,
+                    b: item.b,
+                    isAnchor: true,
+                    placedAt: item.placedAt || 0,
+                    raw: item
+                });
+                anchorIdx = 0;
+            } else if (item.side === 'left') {
+                // On left arm: stepTile uses connectVal = tile.b and outwardVal = tile.a
+                ordered.unshift({
+                    a: item.outVal,
+                    b: item.inVal,
+                    isAnchor: false,
+                    placedAt: item.placedAt || 0,
+                    raw: item
+                });
+                anchorIdx++;
+            } else {
+                // On right arm: stepTile uses connectVal = tile.a and outwardVal = tile.b
+                ordered.push({
+                    a: item.inVal,
+                    b: item.outVal,
+                    isAnchor: false,
+                    placedAt: item.placedAt || 0,
+                    raw: item
+                });
+            }
         });
-    });
+        return { ordered, anchorIdx };
+    }
 
-    ctx.restore();
+    computeSnakeLayout(customChain = null) {
+        const chainToUse = customChain || this.boardChain;
+        const placed = [];
+        if (!chainToUse || chainToUse.length === 0) {
+            return {
+                placed,
+                leftGhost: { x: 0, y: 0, angle: 0, side: 'left', matchVal: null },
+                rightGhost: null,
+            };
+        }
+
+        const { ordered, anchorIdx } = this.buildOrderedBoard(chainToUse);
+        const anchor = ordered[anchorIdx];
+        const anchorDouble = anchor.a === anchor.b;
+
+        placed[anchorIdx] = {
+            tile: anchor,
+            x: 0,
+            y: 0,
+            angle: anchorDouble ? Math.PI / 2 : 0,
+            v1: anchor.a,
+            v2: anchor.b,
+            isDouble: anchorDouble,
+        };
+
+        const rect = this.canvas.getBoundingClientRect();
+        const isPortrait = rect.height > rect.width * 1.05;
+        const LIMIT_X = isPortrait ? 145 : 235;
+        const anchorHalfX = anchorDouble ? TILE_W / 2 : TILE_L / 2;
+
+        const buildArm = (indices, side) => {
+            const isRight = side === 'right';
+            let dir = isRight ? 'R' : 'L';
+            let cursorX = isRight ? anchorHalfX : -anchorHalfX;
+            let cursorY = 0;
+            let lastTileWasDouble = anchorDouble;
+            let bendPhase = 0;
+
+            const stepTile = (tile, isGhost = false) => {
+                const isDouble = tile.a === tile.b;
+                const connectVal = isRight ? tile.a : tile.b;
+                const outwardVal = isRight ? tile.b : tile.a;
+
+                if (bendPhase === 0 && !isDouble) {
+                    if (isRight && cursorX >= LIMIT_X) {
+                        const prevHalfY = lastTileWasDouble ? TILE_L / 2 : TILE_W / 2;
+                        cursorX = cursorX - TILE_W / 2;
+                        cursorY = cursorY + prevHalfY;
+                        dir = 'D';
+                        bendPhase = 1;
+                    } else if (!isRight && cursorX <= -LIMIT_X) {
+                        const prevHalfY = lastTileWasDouble ? TILE_L / 2 : TILE_W / 2;
+                        cursorX = cursorX + TILE_W / 2;
+                        cursorY = cursorY - prevHalfY;
+                        dir = 'U';
+                        bendPhase = 1;
+                    }
+                } else if (bendPhase === 1) {
+                    if (isRight) {
+                        cursorX = cursorX + TILE_W / 2;
+                        cursorY = cursorY + TILE_W / 2 + TILE_GAP;
+                        dir = 'L';
+                    } else {
+                        cursorX = cursorX - TILE_W / 2;
+                        cursorY = cursorY - TILE_W / 2 - TILE_GAP;
+                        dir = 'R';
+                    }
+                    bendPhase = 2;
+                } else if (bendPhase === 2 && !isDouble) {
+                    if (isRight && cursorX <= -LIMIT_X) {
+                        const prevHalfY = lastTileWasDouble ? TILE_L / 2 : TILE_W / 2;
+                        cursorX = cursorX + TILE_W / 2;
+                        cursorY = cursorY + prevHalfY;
+                        dir = 'D';
+                        bendPhase = 3;
+                    } else if (!isRight && cursorX >= LIMIT_X) {
+                        const prevHalfY = lastTileWasDouble ? TILE_L / 2 : TILE_W / 2;
+                        cursorX = cursorX - TILE_W / 2;
+                        cursorY = cursorY - prevHalfY;
+                        dir = 'U';
+                        bendPhase = 3;
+                    }
+                } else if (bendPhase === 3) {
+                    if (isRight) {
+                        cursorX = cursorX - TILE_W / 2;
+                        cursorY = cursorY + TILE_W / 2 + TILE_GAP;
+                        dir = 'R';
+                    } else {
+                        cursorX = cursorX + TILE_W / 2;
+                        cursorY = cursorY - TILE_W / 2 - TILE_GAP;
+                        dir = 'L';
+                    }
+                    bendPhase = 4;
+                }
+
+                const span = isDouble ? TILE_W : TILE_L;
+                const halfSpan = span / 2;
+                let cx = cursorX;
+                let cy = cursorY;
+                let angle = 0;
+
+                if (dir === 'R') {
+                    cx = cursorX + TILE_GAP + halfSpan;
+                    cursorX = cx + halfSpan;
+                    angle = isDouble ? Math.PI / 2 : 0;
+                } else if (dir === 'L') {
+                    cx = cursorX - TILE_GAP - halfSpan;
+                    cursorX = cx - halfSpan;
+                    angle = isDouble ? Math.PI / 2 : Math.PI;
+                } else if (dir === 'D') {
+                    cy = cursorY + TILE_GAP + halfSpan;
+                    cursorY = cy + halfSpan;
+                    angle = isDouble ? 0 : Math.PI / 2;
+                } else if (dir === 'U') {
+                    cy = cursorY - TILE_GAP - halfSpan;
+                    cursorY = cy - halfSpan;
+                    angle = isDouble ? 0 : -Math.PI / 2;
+                }
+
+                lastTileWasDouble = isDouble;
+
+                return {
+                    tile,
+                    x: cx,
+                    y: cy,
+                    angle,
+                    v1: connectVal,
+                    v2: outwardVal,
+                    isDouble,
+                    side,
+                    isGhost,
+                };
+            };
+
+            indices.forEach(idx => {
+                placed[idx] = stepTile(ordered[idx], false);
+            });
+
+            const ghost = stepTile(this.previewTile || { a: 0, b: 1 }, true);
+            ghost.matchVal = isRight ? this.rightEnd : this.leftEnd;
+            return ghost;
+        };
+
+        const rightIndices = [];
+        for (let i = anchorIdx + 1; i < ordered.length; i++) rightIndices.push(i);
+
+        const leftIndices = [];
+        for (let i = anchorIdx - 1; i >= 0; i--) leftIndices.push(i);
+
+        const rightGhost = buildArm(rightIndices, 'right');
+        const leftGhost = buildArm(leftIndices, 'left');
+
+        return { placed, leftGhost, rightGhost, ordered, anchorIdx };
+    }
+
+    updateBoardState({ boardChain, leftEnd, rightEnd, activeGhostSides, previewTile, instant = false }) {
+        this.boardChain = boardChain || [];
+        this.leftEnd = leftEnd;
+        this.rightEnd = rightEnd;
+        if (activeGhostSides) this.activeGhostSides = activeGhostSides;
+        if (previewTile) this.previewTile = previewTile;
+        this.recomputeLayoutAndCamera(instant);
+    }
+
+    recomputeLayoutAndCamera(instant = false) {
+        this.layoutCache = this.computeSnakeLayout();
+
+        const rect = this.canvas.getBoundingClientRect();
+        const vw = rect.width || 360;
+        const vh = rect.height || 360;
+
+        let minX = -90, maxX = 90, minY = -70, maxY = 70;
+        this.layoutCache.placed.forEach(p => {
+            if (!p) return;
+            minX = Math.min(minX, p.x - 46);
+            maxX = Math.max(maxX, p.x + 46);
+            minY = Math.min(minY, p.y - 46);
+            maxY = Math.max(maxY, p.y + 46);
+        });
+
+        if (this.activeGhostSides.left && this.layoutCache.leftGhost) {
+            minX = Math.min(minX, this.layoutCache.leftGhost.x - 46);
+            maxX = Math.max(maxX, this.layoutCache.leftGhost.x + 46);
+            minY = Math.min(minY, this.layoutCache.leftGhost.y - 46);
+            maxY = Math.max(maxY, this.layoutCache.leftGhost.y + 46);
+        }
+        if (this.activeGhostSides.right && this.layoutCache.rightGhost) {
+            minX = Math.min(minX, this.layoutCache.rightGhost.x - 46);
+            maxX = Math.max(maxX, this.layoutCache.rightGhost.x + 46);
+            minY = Math.min(minY, this.layoutCache.rightGhost.y - 46);
+            maxY = Math.max(maxY, this.layoutCache.rightGhost.y + 46);
+        }
+
+        const contentW = Math.max(180, maxX - minX + 34);
+        const contentH = Math.max(140, maxY - minY + 34);
+        const fitScale = Math.min(1.16, (vw * 0.90) / contentW, (vh * 0.88) / contentH);
+
+        this.cam.targetX = (minX + maxX) / 2;
+        this.cam.targetY = (minY + maxY) / 2;
+        this.cam.targetScale = Math.max(0.42, Math.min(1.16, fitScale));
+
+        if (instant) {
+            this.cam.x = this.cam.targetX;
+            this.cam.y = this.cam.targetY;
+            this.cam.scale = this.cam.targetScale;
+        }
+    }
+
+    screenToWorld(clientX, clientY) {
+        const rect = this.canvas.getBoundingClientRect();
+        const sx = clientX - rect.left;
+        const sy = clientY - rect.top;
+        const wx = (sx - rect.width / 2) / this.cam.scale + this.cam.x;
+        const wy = (sy - rect.height / 2) / this.cam.scale + this.cam.y;
+        return { x: wx, y: wy };
+    }
+
+    detectGhostHit(clientX, clientY) {
+        const w = this.screenToWorld(clientX, clientY);
+        const hitRadius = 56;
+
+        if (this.boardChain.length === 0 && (this.activeGhostSides.left || this.activeGhostSides.root) && this.layoutCache.leftGhost) {
+            if (Math.hypot(w.x - this.layoutCache.leftGhost.x, w.y - this.layoutCache.leftGhost.y) <= hitRadius * 1.4) {
+                return 'root';
+            }
+            return null;
+        }
+
+        let bestSide = null;
+        let bestDist = hitRadius;
+
+        if (this.activeGhostSides.left && this.layoutCache.leftGhost) {
+            const d = Math.hypot(w.x - this.layoutCache.leftGhost.x, w.y - this.layoutCache.leftGhost.y);
+            if (d < bestDist) { bestDist = d; bestSide = 'left'; }
+        }
+        if (this.activeGhostSides.right && this.layoutCache.rightGhost) {
+            const d = Math.hypot(w.x - this.layoutCache.rightGhost.x, w.y - this.layoutCache.rightGhost.y);
+            if (d < bestDist) { bestDist = d; bestSide = 'right'; }
+        }
+        return bestSide;
+    }
+
+    triggerTileFlight({ newChain, side, startClientX, startClientY, onLanded }) {
+        const fullLayout = this.computeSnakeLayout(newChain);
+        const targetIdx = side === 'left' ? 0 : fullLayout.placed.length - 1;
+        const targetSlot = fullLayout.placed[targetIdx];
+        if (!targetSlot) {
+            if (onLanded) onLanded();
+            return;
+        }
+
+        const startWorld = this.screenToWorld(startClientX, startClientY);
+        this.flyingAnim = {
+            fromX: startWorld.x,
+            fromY: startWorld.y,
+            fromAngle: targetSlot.angle - 0.35,
+            toX: targetSlot.x,
+            toY: targetSlot.y,
+            toAngle: targetSlot.angle,
+            v1: targetSlot.v1,
+            v2: targetSlot.v2,
+            startTime: performance.now(),
+            duration: 245,
+            onDone: () => {
+                this.ripples.push({ x: targetSlot.x, y: targetSlot.y, startTime: performance.now() });
+                if (onLanded) onLanded();
+            }
+        };
+    }
+
+    roundRectPath(c, x, y, w, h, r) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.arcTo(x + w, y, x + w, y + h, r);
+        c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r);
+        c.arcTo(x, y, x + w, y, r);
+        c.closePath();
+    }
+
+    drawHalfPips(c, cx, cy, areaW, areaH, val, scaleBoost) {
+        const coords = PIP_COORDS_NORM[val] || [];
+        if (coords.length === 0) return;
+
+        const pipR = 3.25 * scaleBoost;
+        const stepX = areaW * 0.36;
+        const stepY = areaH * 0.36;
+        const pipColor = this.settings.pipStyle === 'color'
+            ? (TOURNAMENT_PIP_COLORS[val] || '#18181B')
+            : '#18181B';
+
+        coords.forEach(([nx, ny]) => {
+            const px = cx + nx * stepX;
+            const py = cy + ny * stepY;
+
+            c.beginPath();
+            c.arc(px, py + 0.7, pipR, 0, Math.PI * 2);
+            c.fillStyle = 'rgba(255, 255, 255, 0.78)';
+            c.fill();
+
+            c.beginPath();
+            c.arc(px, py, pipR, 0, Math.PI * 2);
+            c.fillStyle = pipColor;
+            c.fill();
+
+            c.beginPath();
+            c.arc(px, py - 0.5, pipR * 0.72, Math.PI * 1.1, Math.PI * 1.9);
+            c.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+            c.lineWidth = 0.8;
+            c.stroke();
+        });
+    }
+
+    drawIvoryTile2D(c, x, y, angle, v1, v2, scaleBoost = 1) {
+        const L = TILE_L * scaleBoost;
+        const W = TILE_W * scaleBoost;
+        const halfL = L / 2;
+        const halfW = W / 2;
+        const rad = 6 * scaleBoost;
+        const thickness = 3.6 * scaleBoost;
+
+        // 1. Soft cast shadow
+        c.save();
+        c.translate(x + 1.5, y + 6.5);
+        c.rotate(angle);
+        this.roundRectPath(c, -halfL, -halfW, L, W, rad);
+        c.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        c.shadowColor = 'rgba(0, 0, 0, 0.42)';
+        c.shadowBlur = 9;
+        c.shadowOffsetY = 2;
+        c.fill();
+        c.restore();
+
+        // 2. Bottom ivory thickness edge
+        c.save();
+        c.translate(x, y + thickness);
+        c.rotate(angle);
+        this.roundRectPath(c, -halfL, -halfW, L, W, rad);
+        c.fillStyle = '#C9BFA8';
+        c.fill();
+        c.strokeStyle = '#AFA38B';
+        c.lineWidth = 0.8;
+        c.stroke();
+        c.restore();
+
+        // 3. Top polished ivory face
+        c.save();
+        c.translate(x, y);
+        c.rotate(angle);
+
+        this.roundRectPath(c, -halfL, -halfW, L, W, rad);
+        const grad = c.createLinearGradient(-halfL, -halfW, halfL, halfW);
+        grad.addColorStop(0, '#FDFCF7');
+        grad.addColorStop(0.55, '#F5F0E4');
+        grad.addColorStop(1, '#EAE3D2');
+        c.fillStyle = grad;
+        c.fill();
+
+        c.strokeStyle = '#D5CCB8';
+        c.lineWidth = 1.1;
+        c.stroke();
+
+        // Engraved center divider
+        c.beginPath();
+        c.moveTo(0, -halfW + 5);
+        c.lineTo(0, halfW - 5);
+        c.strokeStyle = '#A6987D';
+        c.lineWidth = 1.3;
+        c.stroke();
+
+        c.beginPath();
+        c.moveTo(1.2, -halfW + 5);
+        c.lineTo(1.2, halfW - 5);
+        c.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+        c.lineWidth = 0.8;
+        c.stroke();
+
+        this.drawHalfPips(c, -halfL / 2, 0, halfL * 0.66, W * 0.66, v1, scaleBoost);
+        this.drawHalfPips(c, halfL / 2, 0, halfL * 0.66, W * 0.66, v2, scaleBoost);
+
+        // Center brass spinner pin
+        const pinGrad = c.createRadialGradient(-0.8, -0.8, 0.3, 0, 0, 2.8 * scaleBoost);
+        pinGrad.addColorStop(0, '#FFF4C2');
+        pinGrad.addColorStop(0.55, '#D4AF37');
+        pinGrad.addColorStop(1, '#85640D');
+        c.beginPath();
+        c.arc(0, 0, 2.6 * scaleBoost, 0, Math.PI * 2);
+        c.fillStyle = pinGrad;
+        c.fill();
+
+        c.restore();
+    }
+
+    drawGhostZone(c, ghost, time, isHovered = false) {
+        const pulse = 0.55 + 0.45 * Math.sin(time * 0.006);
+        const L = TILE_L;
+        const W = TILE_W;
+
+        c.save();
+        c.translate(ghost.x, ghost.y);
+        c.rotate(ghost.angle);
+
+        this.roundRectPath(c, -L / 2, -W / 2, L, W, 7);
+        c.fillStyle = isHovered
+            ? 'rgba(212, 175, 55, 0.38)'
+            : `rgba(212, 175, 55, ${0.12 + pulse * 0.14})`;
+        c.fill();
+
+        c.setLineDash([6, 4]);
+        c.strokeStyle = isHovered
+            ? '#FDE047'
+            : `rgba(248, 227, 163, ${0.65 + pulse * 0.35})`;
+        c.lineWidth = isHovered ? 2.6 : 2;
+        c.shadowColor = 'rgba(212, 175, 55, 0.65)';
+        c.shadowBlur = isHovered ? 18 : 10;
+        c.stroke();
+        c.setLineDash([]);
+        c.restore();
+
+        if (ghost.matchVal !== null && ghost.matchVal !== undefined) {
+            c.save();
+            c.translate(ghost.x, ghost.y);
+            c.beginPath();
+            c.arc(0, 0, 12, 0, Math.PI * 2);
+            c.fillStyle = isHovered ? '#FDE047' : 'rgba(15, 18, 24, 0.85)';
+            c.fill();
+            c.strokeStyle = '#D4AF37';
+            c.lineWidth = 1.4;
+            c.stroke();
+
+            c.fillStyle = isHovered ? '#141004' : '#F8E3A3';
+            c.font = '800 12px Outfit, sans-serif';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.fillText(String(ghost.matchVal), 0, 0.5);
+            c.restore();
+        }
+    }
+
+    startLoop() {
+        const renderFrame = (time) => {
+            const rect = this.canvas.getBoundingClientRect();
+            const vw = rect.width;
+            const vh = rect.height;
+            if (vw > 0 && vh > 0) {
+                const ctx = this.ctx;
+                this.cam.x += (this.cam.targetX - this.cam.x) * 0.12;
+                this.cam.y += (this.cam.targetY - this.cam.y) * 0.12;
+                this.cam.scale += (this.cam.targetScale - this.cam.scale) * 0.12;
+
+                // 1. Felt Background
+                const pal = FELT_PALETTES[this.settings.felt] || FELT_PALETTES.emerald;
+                const bgGrad = ctx.createRadialGradient(vw * 0.5, vh * 0.46, 20, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.78);
+                bgGrad.addColorStop(0, pal.center);
+                bgGrad.addColorStop(0.58, pal.mid);
+                bgGrad.addColorStop(1, pal.edge);
+                ctx.fillStyle = bgGrad;
+                ctx.fillRect(0, 0, vw, vh);
+
+                if (this.feltNoisePattern) {
+                    ctx.fillStyle = this.feltNoisePattern;
+                    ctx.fillRect(0, 0, vw, vh);
+                }
+
+                // Club Emblem Watermark
+                ctx.save();
+                ctx.translate(vw / 2, vh / 2);
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = 'rgba(248, 227, 163, 0.08)';
+                ctx.font = '900 22px Outfit, sans-serif';
+                ctx.fillText('DOMINOLATINO', 0, -6);
+                ctx.font = '700 9px "Plus Jakarta Sans", sans-serif';
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+                ctx.fillText('CLUB OFICIAL • REPÚBLICA DOMINICANA', 0, 12);
+                ctx.restore();
+
+                // 2. Camera Transform
+                ctx.save();
+                ctx.translate(vw / 2, vh / 2);
+                ctx.scale(this.cam.scale, this.cam.scale);
+                ctx.translate(-this.cam.x, -this.cam.y);
+
+                // Ripples
+                this.ripples = this.ripples.filter(r => time - r.startTime < 520);
+                this.ripples.forEach(r => {
+                    const p = (time - r.startTime) / 520;
+                    const radius = 16 + p * 54;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(r.x, r.y, radius, 0, Math.PI * 2);
+                    ctx.strokeStyle = `rgba(248, 227, 163, ${(1 - p) * 0.72})`;
+                    ctx.lineWidth = 2.2 * (1 - p * 0.5);
+                    ctx.stroke();
+                    ctx.restore();
+                });
+
+                // Placed Tiles
+                this.layoutCache.placed.forEach(p => {
+                    if (!p) return;
+                    let boost = 1;
+                    if (p.tile.placedAt) {
+                        const dt = time - p.tile.placedAt;
+                        if (dt >= 0 && dt < 220) {
+                            boost = 1 + Math.sin((dt / 220) * Math.PI) * 0.08;
+                        }
+                    }
+                    this.drawIvoryTile2D(ctx, p.x, p.y, p.angle, p.v1, p.v2, boost);
+                });
+
+                // Ghost Drop Zones
+                if (this.boardChain.length === 0 && (this.activeGhostSides.left || this.activeGhostSides.root) && this.layoutCache.leftGhost) {
+                    this.drawGhostZone(ctx, this.layoutCache.leftGhost, time, this.hoveredGhostSide === 'root' || this.hoveredGhostSide === 'left');
+                } else {
+                    if (this.activeGhostSides.left && this.layoutCache.leftGhost) {
+                        this.drawGhostZone(ctx, this.layoutCache.leftGhost, time, this.hoveredGhostSide === 'left');
+                    }
+                    if (this.activeGhostSides.right && this.layoutCache.rightGhost) {
+                        this.drawGhostZone(ctx, this.layoutCache.rightGhost, time, this.hoveredGhostSide === 'right');
+                    }
+                }
+
+                // Flying Tile Animation
+                if (this.flyingAnim) {
+                    const elapsed = time - this.flyingAnim.startTime;
+                    const t = Math.min(1, elapsed / this.flyingAnim.duration);
+                    const ease = 1 - Math.pow(1 - t, 3);
+                    const curX = this.flyingAnim.fromX + (this.flyingAnim.toX - this.flyingAnim.fromX) * ease;
+                    const curY = this.flyingAnim.fromY + (this.flyingAnim.toY - this.flyingAnim.fromY) * ease;
+                    const curAngle = this.flyingAnim.fromAngle + (this.flyingAnim.toAngle - this.flyingAnim.fromAngle) * ease;
+                    const arcScale = 1 + Math.sin(t * Math.PI) * 0.16;
+
+                    this.drawIvoryTile2D(ctx, curX, curY, curAngle, this.flyingAnim.v1, this.flyingAnim.v2, arcScale);
+
+                    if (t >= 1) {
+                        const done = this.flyingAnim.onDone;
+                        this.flyingAnim = null;
+                        if (done) done();
+                    }
+                }
+
+                ctx.restore();
+            }
+            requestAnimationFrame(renderFrame);
+        };
+        requestAnimationFrame(renderFrame);
+    }
 }

@@ -1,5 +1,5 @@
 // =====================================================================
-// DominoLatino.es — Audio Sintetizado (Web Audio API) + Háptica Móvil
+// DominoLatino DO • Web Audio API Synthesizer (Ivory & Wood SFX + Haptics)
 // =====================================================================
 
 export class DominoAudioEngine {
@@ -8,7 +8,7 @@ export class DominoAudioEngine {
         this.enabled = true;
     }
 
-    init() {
+    ensure() {
         if (!this.ctx) {
             const AC = window.AudioContext || window.webkitAudioContext;
             if (AC) this.ctx = new AC();
@@ -24,96 +24,138 @@ export class DominoAudioEngine {
         }
     }
 
-    clack(heavy = false) {
-        this.vibrate(heavy ? [25, 18, 45] : 16);
+    // Crisp dry ivory tile snap on wood-backed felt table
+    playSnap(isDouble = false) {
+        this.vibrate(isDouble ? [22, 16, 40] : 14);
         if (!this.enabled) return;
-        this.init();
+        this.ensure();
         if (!this.ctx) return;
-
         const now = this.ctx.currentTime;
-        // Golpe seco de hueso/marfil sobre madera
+
+        // Low body thud
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(heavy ? 155 : 265, now);
-        osc.frequency.exponentialRampToValueAtTime(46, now + (heavy ? 0.13 : 0.08));
-        g.gain.setValueAtTime(heavy ? 0.85 : 0.48, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.14 : 0.09));
+        osc.frequency.setValueAtTime(isDouble ? 200 : 165, now);
+        osc.frequency.exponentialRampToValueAtTime(52, now + 0.075);
+        g.gain.setValueAtTime(0.36, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
         osc.connect(g);
         g.connect(this.ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.15);
+        osc.stop(now + 0.09);
 
-        // Choque agudo característico de ficha
-        const hi = this.ctx.createOscillator();
-        const hg = this.ctx.createGain();
-        hi.type = 'sine';
-        hi.frequency.setValueAtTime(heavy ? 1750 : 1380, now);
-        hi.frequency.exponentialRampToValueAtTime(380, now + 0.032);
-        hg.gain.setValueAtTime(heavy ? 0.6 : 0.3, now);
-        hg.gain.exponentialRampToValueAtTime(0.001, now + 0.036);
-        hi.connect(hg);
-        hg.connect(this.ctx.destination);
-        hi.start(now);
-        hi.stop(now + 0.04);
+        // Crisp ivory click (short filtered impulse)
+        const len = Math.floor(this.ctx.sampleRate * 0.028);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+            ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(isDouble ? 3100 : 2500, now);
+        bp.Q.setValueAtTime(2.8, now);
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.48, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+        src.connect(bp);
+        bp.connect(ng);
+        ng.connect(this.ctx.destination);
+        src.start(now);
     }
 
-    pass() {
-        this.vibrate([15, 40, 15]);
+    // Double wooden knock ("TOC TOC" for Paso)
+    playKnock() {
+        this.vibrate([15, 45, 15]);
         if (!this.enabled) return;
-        this.init();
+        this.ensure();
         if (!this.ctx) return;
-        [0, 0.11].forEach(off => {
-            const now = this.ctx.currentTime + off;
-            const osc = this.ctx.createOscillator();
-            const g = this.ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(145, now);
-            osc.frequency.exponentialRampToValueAtTime(55, now + 0.07);
-            g.gain.setValueAtTime(0.42, now);
-            g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-            osc.connect(g);
-            g.connect(this.ctx.destination);
-            osc.start(now);
-            osc.stop(now + 0.085);
+        [0, 140].forEach(ms => {
+            setTimeout(() => {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(270, now);
+                osc.frequency.exponentialRampToValueAtTime(98, now + 0.06);
+                g.gain.setValueAtTime(0.3, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + 0.068);
+                osc.connect(g);
+                g.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.072);
+            }, ms);
         });
     }
 
-    tick(urgent = false) {
-        if (urgent) this.vibrate(10);
+    // Soft deal cascade
+    playDeal() {
         if (!this.enabled) return;
-        this.init();
+        this.ensure();
+        if (!this.ctx) return;
+        for (let i = 0; i < 6; i++) {
+            setTimeout(() => {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(840 + i * 90, now);
+                osc.frequency.exponentialRampToValueAtTime(340, now + 0.026);
+                g.gain.setValueAtTime(0.075, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+                osc.connect(g);
+                g.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.035);
+            }, i * 48);
+        }
+    }
+
+    // Subtle club win chord
+    playFanfare(special = false) {
+        this.vibrate([30, 40, 30, 40, 80]);
+        if (!this.enabled) return;
+        this.ensure();
+        if (!this.ctx) return;
+        const notes = special ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [440, 554.37, 659.25, 880];
+        notes.forEach((freq, i) => {
+            setTimeout(() => {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now);
+                g.gain.setValueAtTime(0.16, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+                osc.connect(g);
+                g.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.38);
+            }, i * 85);
+        });
+    }
+
+    playTick() {
+        if (!this.enabled) return;
+        this.ensure();
         if (!this.ctx) return;
         const now = this.ctx.currentTime;
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(urgent ? 880 : 620, now);
-        g.gain.setValueAtTime(0.15, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+        osc.frequency.setValueAtTime(620, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.045);
+        g.gain.setValueAtTime(0.08, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
         osc.connect(g);
         g.connect(this.ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.05);
-    }
-
-    fanfare() {
-        this.vibrate([30, 40, 30, 40, 80]);
-        if (!this.enabled) return;
-        this.init();
-        if (!this.ctx) return;
-        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-            const now = this.ctx.currentTime + idx * 0.09;
-            const osc = this.ctx.createOscillator();
-            const g = this.ctx.createGain();
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(f, now);
-            g.gain.setValueAtTime(0.24, now);
-            g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-            osc.connect(g);
-            g.connect(this.ctx.destination);
-            osc.start(now);
-            osc.stop(now + 0.3);
-        });
+        osc.stop(now + 0.055);
     }
 }
