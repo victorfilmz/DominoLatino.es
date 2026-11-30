@@ -15,7 +15,6 @@ import {
     dealHandIntoRoom, getPlayableSides, awardTeamScore, resolveRoundState
 } from "./rules.js";
 
-// Configuración oficial de producción (dominolatino)
 const FIREBASE_CONFIG = {
     apiKey: "AIzaSyBx4Yx-gw8uato5e-hbwO7Y9iqZRdx3Wrg",
     authDomain: "dominolatino.firebaseapp.com",
@@ -49,7 +48,44 @@ let myProfile = {
 let allProfiles = [];
 let allRooms = [];
 let allQueue = [];
-let activeRankTab = '1v1';
+let roomFilter = 'all';
+let roomConfig = { mode: '2v2', points: '200', privacy: 'public' };
+
+const tournaments = [
+    {
+        id: 'TOR1',
+        name: 'Torneo Nocturno DO',
+        mode: '2 vs 2 • 200 pts',
+        prize: '+150 ELO & Trofeo Oro',
+        players: 46,
+        maxPlayers: 64,
+        startsIn: 'Empieza en 01:42',
+        featured: true,
+        joined: false
+    },
+    {
+        id: 'TOR2',
+        name: 'Copa Dominicana 2v2',
+        mode: '2 vs 2 • Eliminatoria',
+        prize: '+250 ELO & Insignia VIP',
+        players: 28,
+        maxPlayers: 32,
+        startsIn: 'Hoy • 10:00 PM',
+        featured: false,
+        joined: false
+    },
+    {
+        id: 'TOR3',
+        name: 'Relámpago 1v1',
+        mode: '1 vs 1 • 100 pts con pozo',
+        prize: '+90 ELO & Racha x2',
+        players: 14,
+        maxPlayers: 16,
+        startsIn: 'En 25 minutos',
+        featured: false,
+        joined: false
+    }
+];
 
 let matchmakingMode = null;
 let matchmakingTimer = null;
@@ -76,29 +112,47 @@ let dragState = {
 };
 
 // =====================================================================
-// UTILIDADES UI
+// UTILIDADES UI & TOASTS
 // =====================================================================
-let toastTimeout = null;
-function showToast(msg) {
-    const box = document.getElementById('toastBox');
-    document.getElementById('toastMsg').textContent = msg;
-    box.classList.remove('opacity-0');
-    box.classList.add('opacity-100');
-    clearTimeout(toastTimeout);
-    toastTimeout = setTimeout(() => {
-        box.classList.remove('opacity-100');
-        box.classList.add('opacity-0');
-    }, 3000);
+export function showToast(message, tone = 'emerald') {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const toast = document.createElement('div');
+    const toneClass = tone === 'gold'
+        ? 'border-gold-400/35 bg-[#1D160B]/95 text-gold-200'
+        : 'border-emerald-400/35 bg-[#0B1E17]/95 text-emerald-200';
+
+    toast.className = `pointer-events-auto px-4 py-2.5 rounded-2xl border backdrop-blur-md shadow-xl text-xs font-semibold tracking-tight transition-all duration-300 opacity-0 -translate-y-2 ${toneClass}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    requestAnimationFrame(() => {
+        toast.classList.remove('opacity-0', '-translate-y-2');
+    });
+
+    setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => toast.remove(), 260);
+    }, 2800);
 }
+window.showToast = showToast;
 
 function getInitials(name) {
     const parts = (name || 'DL').trim().split(/\s+/);
     return ((parts[0]?.[0] || 'D') + (parts[1]?.[0] || parts[0]?.[1] || 'L')).toUpperCase();
 }
 
+function getLeagueName(elo) {
+    if (elo >= 1800) return 'Diamante';
+    if (elo >= 1500) return 'Platino I';
+    if (elo >= 1300) return 'Oro I';
+    if (elo >= 1150) return 'Oro II';
+    return 'Bronce';
+}
+
 function copyToClipboard(text, label) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => showToast(`📋 ${label}: ${text}`)).catch(() => fallbackCopy(text, label));
+        navigator.clipboard.writeText(text).then(() => showToast(`📋 ${label}: ${text}`, 'emerald')).catch(() => fallbackCopy(text, label));
     } else {
         fallbackCopy(text, label);
     }
@@ -111,7 +165,7 @@ function fallbackCopy(text, label) {
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand('copy'); showToast(`📋 ${label}`); } catch (e) {}
+    try { document.execCommand('copy'); showToast(`📋 ${label}: ${text}`, 'emerald'); } catch (e) {}
     document.body.removeChild(ta);
 }
 
@@ -123,9 +177,103 @@ function showView(id) {
 }
 
 // =====================================================================
-// INICIALIZACIÓN FIREBASE (CON FALLBACK SIN BLOQUEO)
+// NAVEGACIÓN DE PESTAÑAS Y BOTTOM SHEET DEL LOBBY
+// =====================================================================
+window.switchTab = function (tabName) {
+    const views = ['jugar', 'salas', 'torneos', 'ranking'];
+    views.forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.classList.toggle('hidden', v !== tabName);
+    });
+
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+        const isTarget = btn.getAttribute('data-tab') === tabName;
+        const glow = btn.querySelector('.nav-glow');
+        if (isTarget) {
+            btn.classList.add('text-gold-300');
+            btn.classList.remove('text-stone-400');
+            if (glow) glow.classList.remove('hidden');
+        } else {
+            btn.classList.remove('text-gold-300');
+            btn.classList.add('text-stone-400');
+            if (glow) glow.classList.add('hidden');
+        }
+    });
+
+    const sc = document.getElementById('main-scroll');
+    if (sc) sc.scrollTop = 0;
+};
+
+window.setRoomFilter = function (filter) {
+    roomFilter = filter;
+    ['all', '2v2', '1v1'].forEach(f => {
+        const btn = document.getElementById(`filter-${f}`);
+        if (!btn) return;
+        btn.className = f === filter
+            ? 'room-filter-btn px-4 py-1.5 rounded-full text-xs font-bold transition-all bg-gold-400 text-stone-950 shadow-gold-glow'
+            : 'room-filter-btn px-4 py-1.5 rounded-full text-xs font-bold transition-all bg-white/[0.06] text-stone-300 border border-white/[0.08]';
+    });
+    renderPublicRooms();
+};
+
+window.openCreateRoomSheet = function () {
+    const overlay = document.getElementById('create-room-overlay');
+    const backdrop = document.getElementById('create-room-backdrop');
+    const panel = document.getElementById('create-room-panel');
+
+    overlay.classList.remove('hidden');
+    requestAnimationFrame(() => {
+        backdrop.classList.remove('opacity-0');
+        panel.classList.remove('translate-y-full');
+    });
+};
+
+window.closeCreateRoomSheet = function () {
+    const overlay = document.getElementById('create-room-overlay');
+    const backdrop = document.getElementById('create-room-backdrop');
+    const panel = document.getElementById('create-room-panel');
+
+    backdrop.classList.add('opacity-0');
+    panel.classList.add('translate-y-full');
+    setTimeout(() => overlay.classList.add('hidden'), 260);
+};
+
+window.selectRoomOption = function (group, value) {
+    roomConfig[group] = value;
+    const prefix = group === 'mode' ? 'opt-mode-' : group === 'points' ? 'opt-pts-' : 'opt-priv-';
+    const classSelector = group === 'mode' ? '.room-opt-mode' : group === 'points' ? '.room-opt-pts' : '.room-opt-priv';
+
+    document.querySelectorAll(classSelector).forEach(btn => {
+        btn.classList.remove('border-gold-400/50', 'bg-gold-500/15', 'text-gold-200');
+        btn.classList.add('border-white/10', 'bg-white/[0.04]', 'text-stone-300');
+    });
+
+    const activeBtn = document.getElementById(`${prefix}${value}`);
+    if (activeBtn) {
+        activeBtn.classList.remove('border-white/10', 'bg-white/[0.04]', 'text-stone-300');
+        activeBtn.classList.add('border-gold-400/50', 'bg-gold-500/15', 'text-gold-200');
+    }
+};
+
+window.toggleTournament = function (id) {
+    const target = tournaments.find(t => t.id === id);
+    if (!target) return;
+    target.joined = !target.joined;
+    target.players += target.joined ? 1 : -1;
+    renderTournaments();
+    showToast(
+        target.joined ? `Inscrito en ${target.name} ✓` : `Inscripción cancelada en ${target.name}`,
+        target.joined ? 'emerald' : 'gold'
+    );
+};
+
+// =====================================================================
+// INICIALIZACIÓN FIREBASE
 // =====================================================================
 async function initApp() {
+    renderTournaments();
+    startPromoCountdown();
+
     try {
         const app = initializeApp(FIREBASE_CONFIG);
         auth = getAuth(app);
@@ -148,15 +296,13 @@ async function initApp() {
         startGlobalListeners();
         startPresenceHeartbeat();
 
-        // Revisar si vino por enlace (?mesa=XXXXXX)
         const invite = new URLSearchParams(window.location.search).get('mesa');
-        if (invite && invite.length === 6) {
-            document.getElementById('inputJoinCode').value = invite.toUpperCase();
+        if (invite && invite.length >= 4) {
             joinRoomById(invite.toUpperCase());
         }
     } catch (e) {
         console.error('Init error:', e);
-        showToast('Error inicializando conexión en tiempo real.');
+        showToast('Error inicializando conexión en tiempo real.', 'gold');
     }
 }
 
@@ -173,9 +319,11 @@ async function loadOrCreateProfile() {
 }
 
 function renderProfileHeader() {
+    const elo = Math.max(myProfile.elo1v1 || 1200, myProfile.elo2v2 || 1200);
     document.getElementById('lobbyAvatar').textContent = getInitials(myProfile.displayName);
     document.getElementById('lobbyName').textContent = myProfile.displayName;
-    document.getElementById('myEloBadge').textContent = myProfile.elo1v1 || 1200;
+    document.getElementById('myEloBadge').textContent = elo;
+    document.getElementById('myLeagueBadge').textContent = getLeagueName(elo);
     document.getElementById('myWinsBadge').textContent = myProfile.wins || 0;
 }
 
@@ -242,15 +390,42 @@ function startGlobalListeners() {
 }
 
 // =====================================================================
-// BÚSQUEDA RÁPIDA (100% HUMANOS)
+// BÚSQUEDA RÁPIDA (MODAL CON FICHA FLOTANTE Y SLOTS EN VIVO)
 // =====================================================================
+function renderMatchmakingSlots(filled, total) {
+    const container = document.getElementById('mm-slots');
+    if (!container) return;
+    let html = '';
+    for (let i = 0; i < total; i++) {
+        const isFilled = i < filled;
+        html += `
+          <div class="w-10 h-10 rounded-full flex items-center justify-center border transition-all duration-300 ${
+            isFilled
+              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.35)]'
+              : 'bg-white/[0.04] border-dashed border-white/20 text-stone-500'
+          }">
+            ${isFilled
+              ? `<span class="font-display font-bold text-xs">${i === 0 ? getInitials(myProfile.displayName) : 'P' + (i + 1)}</span>`
+              : `<span class="text-xs">?</span>`
+            }
+          </div>
+        `;
+    }
+    container.innerHTML = html;
+}
+
 async function startMatchmaking(mode) {
-    if (!db || !currentUser) return showToast('Conectando...');
+    if (!db || !currentUser) return showToast('Conectando con Firebase...', 'gold');
     if (matchmakingMode) await cancelMatchmaking();
 
     matchmakingMode = mode;
-    document.getElementById('searchModeLabel').textContent = mode === '1v1' ? '1v1 Mano a Mano' : '2v2 Parejas';
-    document.getElementById('searchBanner').classList.remove('hidden');
+    const maxP = mode === '1v1' ? 2 : 4;
+    document.getElementById('mm-title').textContent = mode === '1v1' ? 'Duelo 1 vs 1' : 'Partida Rápida 2 vs 2';
+    document.getElementById('mm-subtitle').textContent = mode === '1v1' ? '1v1 • 100 pts con pozo' : '2v2 • 200 pts';
+    document.getElementById('mm-status').textContent = 'Buscando jugadores reales en la cola...';
+    document.getElementById('mm-timer').textContent = '00:00';
+    renderMatchmakingSlots(1, maxP);
+    document.getElementById('matchmaking-modal').classList.remove('hidden');
 
     const startT = Date.now();
     clearInterval(matchmakingTimer);
@@ -258,7 +433,7 @@ async function startMatchmaking(mode) {
         const s = Math.floor((Date.now() - startT) / 1000);
         const mm = String(Math.floor(s / 60)).padStart(2, '0');
         const ss = String(s % 60).padStart(2, '0');
-        document.getElementById('searchTimerLabel').textContent = `${mm}:${ss}`;
+        document.getElementById('mm-timer').textContent = `${mm}:${ss}`;
     }, 1000);
 
     await setDoc(pubDoc('matchmakingQueue', currentUser.uid), {
@@ -269,13 +444,12 @@ async function startMatchmaking(mode) {
         joinedAt: Date.now(),
         assignedRoom: null
     });
-    showToast(`🔎 Buscando rivales reales (${mode})...`);
 }
 
 async function cancelMatchmaking() {
     matchmakingMode = null;
     clearInterval(matchmakingTimer);
-    document.getElementById('searchBanner').classList.add('hidden');
+    document.getElementById('matchmaking-modal').classList.add('hidden');
     if (db && currentUser) {
         await deleteDoc(pubDoc('matchmakingQueue', currentUser.uid)).catch(() => {});
     }
@@ -300,9 +474,10 @@ async function handleQueueUpdate() {
     const same = allQueue.filter(x => x.mode === matchmakingMode && !x.assignedRoom)
                          .sort((a, b) => a.joinedAt - b.joinedAt);
     const needed = matchmakingMode === '1v1' ? 2 : 4;
-    document.getElementById('searchQueueLabel').textContent = `${same.length}/${needed}`;
+    renderMatchmakingSlots(Math.max(1, same.length), needed);
 
     if (same.length >= needed && same[0].uid === currentUser.uid) {
+        document.getElementById('mm-status').textContent = '¡Mesa completa! Iniciando partida...';
         const group = same.slice(0, needed);
         const code = generateRoomCode();
         const players = group.map((g, idx) => ({
@@ -332,12 +507,12 @@ async function handleQueueUpdate() {
         }
         await cancelMatchmaking();
         await openRoomRealtime(code);
-        showToast(`⚡ ¡Partida encontrada! Mesa #${code}`);
+        showToast(`⚡ ¡Partida encontrada! Mesa #${code}`, 'emerald');
     }
 }
 
 // =====================================================================
-// SALAS, CREACIÓN Y WAITING ROOM
+// SALAS, CREACIÓN, RANKING Y TORNEOS
 // =====================================================================
 function buildRoomPayload({ roomId, hostUid, hostName, mode, targetScore, ruleset, visibility, players = null, autoStart = false }) {
     const maxPlayers = mode === '1v1' ? 2 : 4;
@@ -379,45 +554,43 @@ function buildRoomPayload({ roomId, hostUid, hostName, mode, targetScore, rulese
 }
 
 async function createCustomRoom() {
-    if (!db || !currentUser) return;
+    if (!db || !currentUser) return showToast('Conectando con Firebase...', 'gold');
     if (matchmakingMode) await cancelMatchmaking();
 
-    const mode = document.getElementById('createMode').value;
-    const targetScore = document.getElementById('createTarget').value;
-    const visibility = document.getElementById('createVisibility').value;
-    const ruleset = document.getElementById('createRuleset').value;
     const code = generateRoomCode();
-
     const payload = buildRoomPayload({
         roomId: code,
         hostUid: currentUser.uid,
         hostName: myProfile.displayName,
-        mode, targetScore, ruleset, visibility
+        mode: roomConfig.mode,
+        targetScore: roomConfig.points,
+        ruleset: 'casual',
+        visibility: roomConfig.privacy
     });
 
     await setDoc(pubDoc('rooms', code), payload);
-    document.getElementById('modalCreateRoom').classList.add('hidden');
+    window.closeCreateRoomSheet();
     await openRoomRealtime(code);
-    showToast(`✅ Mesa #${code} creada.`);
+    showToast(`✓ Mesa #${code} creada con éxito`, 'emerald');
 }
 
 async function joinRoomById(code) {
     if (!db || !currentUser) return;
-    const clean = (code || '').trim().toUpperCase();
-    if (clean.length < 4) return showToast('Ingresa un código válido.');
+    const clean = (code || '').trim().toUpperCase().replace(/^#/, '');
+    if (clean.length < 4) return showToast('Ingresa un código de mesa válido', 'gold');
     if (matchmakingMode) await cancelMatchmaking();
 
     const ref = pubDoc('rooms', clean);
     const snap = await getDoc(ref);
-    if (!snap.exists()) return showToast(`La mesa #${clean} no existe.`);
+    if (!snap.exists()) return showToast(`No existe ninguna mesa con el código ${clean}`, 'gold');
 
     const room = snap.data();
     const players = room.players || [];
     const alreadyIn = players.some(p => p.uid === currentUser.uid);
 
     if (!alreadyIn) {
-        if (room.status !== 'waiting') return showToast('Esta partida ya comenzó.');
-        if (players.length >= room.maxPlayers) return showToast('Mesa llena.');
+        if (room.status !== 'waiting') return showToast('Esta partida ya comenzó', 'gold');
+        if (players.length >= room.maxPlayers) return showToast('Esta mesa ya está llena', 'gold');
         players.push({
             seat: players.length,
             uid: currentUser.uid,
@@ -432,58 +605,202 @@ async function joinRoomById(code) {
 }
 window.joinRoomById = joinRoomById;
 
-function renderPublicRooms() {
-    const open = allRooms.filter(r => r.visibility === 'public' && r.status === 'waiting' && (r.players?.length || 0) < r.maxPlayers);
-    document.getElementById('roomsOpenCount').textContent = `${open.length} mesas`;
-    const list = document.getElementById('publicRoomsList');
+function renderTableCard(r) {
+    const is2v2 = r.mode === '2v2';
+    const badgeClass = is2v2
+        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+        : 'bg-sky-500/15 text-sky-300 border-sky-400/25';
 
-    if (open.length === 0) {
-        list.innerHTML = `<div class="club-card rounded-2xl p-6 text-center text-xs text-stone-400">No hay salas públicas abiertas ahora. Crea una mesa o usa Búsqueda Rápida.</div>`;
-        return;
+    const cur = r.players?.length || 1;
+    const max = r.maxPlayers || (is2v2 ? 4 : 2);
+    let dotsHtml = '';
+    for (let i = 0; i < max; i++) {
+        const filled = i < cur;
+        dotsHtml += `<span class="w-2 h-2 rounded-full ${filled ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.7)]' : 'bg-white/15 border border-white/15'}"></span>`;
     }
 
-    list.innerHTML = open.map(r => `
-        <div class="club-card rounded-2xl p-3.5 flex items-center justify-between gap-2">
-            <div>
-                <div class="flex items-center gap-1.5">
-                    <span class="font-mono-num text-[11px] font-black text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded">#${r.roomId}</span>
-                    <span class="text-xs font-black text-white">${r.hostName}</span>
-                </div>
-                <div class="text-[11px] text-stone-300 mt-1">
-                    <b class="text-emerald-300">${r.mode.toUpperCase()}</b> • Meta ${r.targetScore} • ${r.players.length}/${r.maxPlayers} jugadores
-                </div>
+    return `
+      <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-2.5">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <span class="font-bold text-[13px] text-white truncate">Mesa de ${r.hostName} (#${r.roomId})</span>
+            <span class="shrink-0 text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${badgeClass}">${r.mode}</span>
+          </div>
+          <div class="flex items-center gap-2 mt-1 text-[11px] text-stone-400 font-medium">
+            <span>${r.targetScore} pts</span>
+            <span class="text-white/20">•</span>
+            <div class="flex items-center gap-1">
+              ${dotsHtml}
+              <span class="ml-0.5 font-display font-bold text-stone-200">${cur}/${max}</span>
             </div>
-            <button onclick="window.joinRoomById('${r.roomId}')" class="gold-btn text-xs px-3.5 py-2 rounded-xl">Unirse</button>
+          </div>
         </div>
-    `).join('');
+        <button onclick="window.joinRoomById('${r.roomId}')" class="btn-3d-dark shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold text-gold-300 hover:text-gold-200">
+          Unirse
+        </button>
+      </div>
+    `;
 }
 
-function renderRanking() {
-    const body = document.getElementById('rankingBody');
-    const sorted = [...allProfiles].sort((a, b) => {
-        const f = activeRankTab === '1v1' ? 'elo1v1' : 'elo2v2';
-        return (b[f] || 1200) - (a[f] || 1200);
-    });
+function renderPublicRooms() {
+    const open = allRooms.filter(r => r.visibility === 'public' && r.status === 'waiting' && (r.players?.length || 0) < r.maxPlayers);
+    document.getElementById('activeTablesCount').textContent = open.length;
 
-    if (sorted.length === 0) {
-        body.innerHTML = `<tr><td colspan="4" class="text-center py-6 text-stone-400">Sin jugadores aún.</td></tr>`;
+    const homeContainer = document.getElementById('home-tables-list');
+    const salasContainer = document.getElementById('salas-list');
+
+    if (open.length === 0) {
+        const emptyHtml = `
+          <div class="glass-card rounded-2xl p-4 text-center space-y-2">
+            <p class="text-xs text-stone-300 font-semibold">No hay mesas públicas esperando jugadores en este instante.</p>
+            <button onclick="window.openCreateRoomSheet()" class="btn-3d-dark px-3.5 py-1.5 rounded-xl text-xs font-bold text-gold-300">
+              + Crear la primera mesa abierta
+            </button>
+          </div>`;
+        if (homeContainer) homeContainer.innerHTML = emptyHtml;
+        if (salasContainer) salasContainer.innerHTML = emptyHtml;
         return;
     }
 
-    body.innerHTML = sorted.slice(0, 25).map((p, idx) => {
-        const isMe = p.uid === currentUser?.uid;
-        const medal = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : `#${idx + 1}`));
-        const elo = activeRankTab === '1v1' ? (p.elo1v1 || 1200) : (p.elo2v2 || 1200);
+    if (homeContainer) homeContainer.innerHTML = open.slice(0, 3).map(renderTableCard).join('');
+
+    const filtered = roomFilter === 'all' ? open : open.filter(r => r.mode === roomFilter);
+    if (salasContainer) {
+        salasContainer.innerHTML = filtered.length > 0
+            ? filtered.map(renderTableCard).join('')
+            : `<div class="glass-card rounded-2xl p-4 text-center text-xs text-stone-400">No hay mesas abiertas con el filtro ${roomFilter}.</div>`;
+    }
+}
+
+function renderTournaments() {
+    const container = document.getElementById('torneos-list');
+    if (!container) return;
+    container.innerHTML = tournaments.map(t => {
+        const pct = Math.round((t.players / t.maxPlayers) * 100);
+        const btnHtml = t.joined
+            ? `<button onclick="window.toggleTournament('${t.id}')" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/35 active:scale-95 transition-transform">Inscrito ✓</button>`
+            : `<button onclick="window.toggleTournament('${t.id}')" class="btn-3d-gold px-4 py-2 rounded-xl font-display font-extrabold text-xs uppercase tracking-wide">Inscribirme</button>`;
+
         return `
-        <tr class="${isMe ? 'bg-amber-500/15 font-bold' : ''}">
-            <td class="py-2.5 px-3 font-mono-num font-black text-amber-300">${medal}</td>
-            <td class="py-2.5 px-3 text-white truncate max-w-[130px]">${p.displayName} ${isMe ? '<span class="text-[9px] text-amber-300">(Tú)</span>' : ''}</td>
-            <td class="py-2.5 px-3 text-center font-mono-num text-emerald-300 font-black">${elo}</td>
-            <td class="py-2.5 px-3 text-center font-mono-num text-stone-300">${p.wins || 0}/${p.losses || 0}</td>
-        </tr>`;
+          <div class="glass-card rounded-2xl p-4 ${t.featured ? 'border-gold-400/35 bg-gradient-to-br from-[#241B0E]/90 to-[#14110E]/95' : ''}">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <h3 class="font-display font-extrabold text-[15px] text-white">${t.name}</h3>
+                  ${t.featured ? '<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-gold-400/20 text-gold-300 border border-gold-400/30">Destacado</span>' : ''}
+                </div>
+                <p class="text-[11px] text-stone-400 font-medium mt-0.5">${t.mode} • ${t.startsIn}</p>
+              </div>
+            </div>
+            <div class="inline-flex items-center gap-1.5 text-[11px] font-bold text-gold-300 bg-gold-500/10 border border-gold-400/20 px-2.5 py-1 rounded-lg mb-3">
+              <span>🏆 Premio: ${t.prize}</span>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex-1">
+                <div class="flex justify-between text-[10px] font-semibold text-stone-400 mb-1">
+                  <span>Cupos</span>
+                  <span class="font-display text-stone-200">${t.players}/${t.maxPlayers}</span>
+                </div>
+                <div class="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-gold-400 transition-all duration-300" style="width: ${pct}%"></div>
+                </div>
+              </div>
+              ${btnHtml}
+            </div>
+          </div>
+        `;
     }).join('');
 }
 
+function renderRanking() {
+    const podiumEl = document.getElementById('podium-container');
+    const listEl = document.getElementById('ranking-list');
+    if (!podiumEl || !listEl) return;
+
+    const sorted = [...allProfiles].sort((a, b) => {
+        const ea = Math.max(a.elo1v1 || 1200, a.elo2v2 || 1200);
+        const eb = Math.max(b.elo1v1 || 1200, b.elo2v2 || 1200);
+        return eb - ea;
+    });
+
+    const p1 = sorted[0] || { displayName: 'ElCapicúa', elo1v1: 1500 };
+    const p2 = sorted[1] || { displayName: 'JuanM_RD', elo1v1: 1400 };
+    const p3 = sorted[2] || { displayName: 'LaChama08', elo1v1: 1350 };
+
+    const getElo = p => Math.max(p.elo1v1 || 1200, p.elo2v2 || 1200);
+
+    podiumEl.innerHTML = `
+      <!-- 2nd Place -->
+      <div class="glass-card rounded-2xl p-2.5 text-center border-slate-300/20 flex flex-col items-center">
+        <div class="relative mb-1.5">
+          <div class="w-12 h-12 rounded-full p-[2px] bg-gradient-to-b from-slate-200 to-slate-500">
+            <div class="w-full h-full rounded-full bg-[#191715] flex items-center justify-center font-display font-bold text-xs text-slate-200">${getInitials(p2.displayName)}</div>
+          </div>
+          <span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-slate-300 text-stone-950 font-display font-black text-[11px] flex items-center justify-center shadow">2</span>
+        </div>
+        <div class="font-bold text-xs text-white truncate w-full mt-1">${p2.displayName}</div>
+        <div class="font-display font-bold text-[11px] text-slate-300">${getElo(p2)} ELO</div>
+      </div>
+
+      <!-- 1st Place -->
+      <div class="relative rounded-2xl p-3 text-center border border-gold-400/40 bg-gradient-to-b from-gold-500/20 via-[#1E180F] to-[#14110E] shadow-gold-glow flex flex-col items-center -mt-3">
+        <svg class="w-5 h-5 text-gold-300 mb-1 drop-shadow-[0_0_8px_rgba(245,196,81,0.7)]" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/>
+        </svg>
+        <div class="relative mb-1.5">
+          <div class="w-14 h-14 rounded-full p-[2.5px] bg-gradient-to-b from-gold-200 via-gold-400 to-amber-600 shadow-gold-glow">
+            <div class="w-full h-full rounded-full bg-[#1C160C] flex items-center justify-center font-display font-extrabold text-sm text-gold-300">${getInitials(p1.displayName)}</div>
+          </div>
+          <span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-gold-400 text-stone-950 font-display font-black text-[11px] flex items-center justify-center shadow">1</span>
+        </div>
+        <div class="font-extrabold text-xs text-gold-200 truncate w-full mt-1">${p1.displayName}</div>
+        <div class="font-display font-black text-xs text-gold-300">${getElo(p1)} ELO</div>
+      </div>
+
+      <!-- 3rd Place -->
+      <div class="glass-card rounded-2xl p-2.5 text-center border-amber-700/30 flex flex-col items-center">
+        <div class="relative mb-1.5">
+          <div class="w-12 h-12 rounded-full p-[2px] bg-gradient-to-b from-amber-500 to-amber-800">
+            <div class="w-full h-full rounded-full bg-[#191512] flex items-center justify-center font-display font-bold text-xs text-amber-300">${getInitials(p3.displayName)}</div>
+          </div>
+          <span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-amber-600 text-white font-display font-black text-[11px] flex items-center justify-center shadow">3</span>
+        </div>
+        <div class="font-bold text-xs text-white truncate w-full mt-1">${p3.displayName}</div>
+        <div class="font-display font-bold text-[11px] text-amber-400">${getElo(p3)} ELO</div>
+      </div>
+    `;
+
+    listEl.innerHTML = sorted.slice(3, 25).map((p, idx) => {
+        const rank = idx + 4;
+        const elo = getElo(p);
+        return `
+        <div class="glass-card rounded-2xl p-3 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <span class="font-display font-extrabold text-sm text-stone-400 w-7 text-center">#${rank}</span>
+            <div class="w-9 h-9 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center font-display font-bold text-xs text-stone-200">
+              ${getInitials(p.displayName)}
+            </div>
+            <div>
+              <div class="font-bold text-xs text-white">${p.displayName}</div>
+              <div class="text-[10px] text-stone-400">${getLeagueName(elo)} • ${p.wins || 0} victorias</div>
+            </div>
+          </div>
+          <div class="font-display font-extrabold text-sm text-gold-300">${elo}</div>
+        </div>`;
+    }).join('');
+
+    const myIdx = sorted.findIndex(p => p.uid === currentUser?.uid);
+    const myElo = getElo(myProfile);
+    document.getElementById('myRankPos').textContent = `#${myIdx >= 0 ? myIdx + 1 : 1}`;
+    document.getElementById('myRankInitials').textContent = getInitials(myProfile.displayName);
+    document.getElementById('myRankName').textContent = myProfile.displayName;
+    document.getElementById('myRankMeta').textContent = `${getLeagueName(myElo)} • ${myProfile.wins || 0} victorias`;
+    document.getElementById('myRankElo').textContent = myElo;
+}
+
+// =====================================================================
+// SALA DE ESPERA Y SINCRONIZACIÓN DE PARTIDA
+// =====================================================================
 async function openRoomRealtime(code) {
     if (roomUnsub) roomUnsub();
     currentRoomId = code;
@@ -492,7 +809,7 @@ async function openRoomRealtime(code) {
 
     roomUnsub = onSnapshot(pubDoc('rooms', code), (snap) => {
         if (!snap.exists()) {
-            showToast('La sala fue cerrada.');
+            showToast('La sala fue cerrada.', 'gold');
             returnToLobby();
             return;
         }
@@ -529,7 +846,7 @@ function onRoomUpdated(room) {
 
 function renderWaitingRoom(room, mySeat) {
     document.getElementById('waitCode').textContent = room.roomId;
-    document.getElementById('waitMeta').textContent = `${room.mode.toUpperCase()} • Meta ${room.targetScore} pts • ${room.ruleset === 'formal_fdd' ? 'Formal FDD' : 'Modo Casual'}`;
+    document.getElementById('waitMeta').textContent = `${room.mode.toUpperCase()} • Meta ${room.targetScore} pts • ${room.visibility === 'private' ? 'Privada' : 'Pública'}`;
 
     const seats = document.getElementById('waitSeats');
     let html = '';
@@ -538,25 +855,25 @@ function renderWaitingRoom(room, mySeat) {
         if (p) {
             const isMe = p.uid === currentUser.uid;
             html += `
-            <div class="club-card rounded-2xl p-3 flex items-center justify-between ${p.ready ? 'border-emerald-400' : ''}">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-700 text-stone-950 font-black text-xs flex items-center justify-center">
-                        ${getInitials(p.displayName)}
-                    </div>
-                    <div>
-                        <div class="text-xs font-black text-white">${p.displayName} ${isMe ? '<span class="text-amber-300">(Tú)</span>' : ''}</div>
-                        <div class="text-[10px] text-stone-400 font-mono-num">ELO ${p.elo || 1200}</div>
-                    </div>
+            <div class="glass-card rounded-2xl p-3.5 flex items-center justify-between ${p.ready ? 'border-emerald-400/50' : ''}">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-gold-500/20 border border-gold-400/40 text-gold-300 font-display font-black text-xs flex items-center justify-center">
+                  ${getInitials(p.displayName)}
                 </div>
-                <span class="text-[11px] font-black px-2.5 py-1 rounded-xl ${p.ready ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'bg-stone-800 text-stone-400'}">
-                    ${p.ready ? '✓ Listo' : 'Esperando'}
-                </span>
+                <div>
+                  <div class="text-xs font-bold text-white">${p.displayName} ${isMe ? '<span class="text-gold-300">(Tú)</span>' : ''}</div>
+                  <div class="text-[10px] text-stone-400 font-display">ELO ${p.elo || 1200}</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-xl ${p.ready ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35' : 'bg-white/[0.06] text-stone-400'}">
+                ${p.ready ? '✓ Listo' : 'Esperando'}
+              </span>
             </div>`;
         } else {
             html += `
-            <div class="bg-black/25 border border-dashed border-white/15 rounded-2xl p-3 flex items-center gap-2.5 opacity-65">
-                <div class="w-10 h-10 rounded-xl bg-stone-900 text-stone-500 flex items-center justify-center text-xs"><i class="fa-solid fa-user-clock"></i></div>
-                <div class="text-xs text-stone-400">Asiento libre — Esperando jugador humano...</div>
+            <div class="glass-card rounded-2xl p-3.5 flex items-center gap-3 opacity-60 border-dashed">
+              <div class="w-10 h-10 rounded-full bg-white/[0.04] border border-dashed border-white/20 text-stone-500 flex items-center justify-center text-xs">?</div>
+              <div class="text-xs text-stone-400">Asiento libre — Esperando jugador humano...</div>
             </div>`;
         }
     }
@@ -565,11 +882,11 @@ function renderWaitingRoom(room, mySeat) {
     const me = room.players[mySeat];
     const btn = document.getElementById('btnToggleReady');
     if (me && me.ready) {
-        btn.innerHTML = '<i class="fa-solid fa-rotate-left mr-1"></i> Cancelar Listo';
-        btn.className = 'flex-1 bg-emerald-600 text-white font-black text-sm py-3.5 rounded-xl';
+        btn.textContent = 'Cancelar Listo';
+        btn.className = 'btn-3d-emerald flex-1 py-3.5 rounded-2xl font-display font-black text-sm uppercase tracking-wider';
     } else {
-        btn.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Estoy Listo';
-        btn.className = 'flex-1 gold-btn text-sm py-3.5 rounded-xl';
+        btn.textContent = '✓ Estoy Listo';
+        btn.className = 'btn-3d-gold flex-1 py-3.5 rounded-2xl font-display font-black text-sm uppercase tracking-wider';
     }
 }
 
@@ -611,7 +928,7 @@ function returnToLobby() {
 async function playTileAction(tileId, chosenSide, fromDrag = false) {
     if (!db || !currentRoomData || currentRoomData.status !== 'playing') return;
     const mySeat = getMySeat(currentRoomData);
-    if (mySeat !== currentRoomData.turnSeat) return showToast('Espera tu turno.');
+    if (mySeat !== currentRoomData.turnSeat) return showToast('Espera tu turno', 'gold');
 
     const room = JSON.parse(JSON.stringify(currentRoomData));
     const me = room.players[mySeat];
@@ -620,7 +937,7 @@ async function playTileAction(tileId, chosenSide, fromDrag = false) {
 
     const tile = me.hand[tileIdx];
     const validSides = getPlayableSides(tile, room);
-    if (validSides.length === 0) return showToast('Esa ficha no encaja.');
+    if (validSides.length === 0) return showToast('Esa ficha no encaja', 'gold');
 
     const side = validSides.includes(chosenSide) ? chosenSide : validSides[0];
     me.hand.splice(tileIdx, 1);
@@ -703,7 +1020,7 @@ async function passTurnAction() {
 
     const room = JSON.parse(JSON.stringify(currentRoomData));
     if (room.mode === '1v1' && (room.boneyard || []).length > 0) {
-        return showToast('Debes robar del pozo antes de pasar.');
+        return showToast('Debes robar del pozo antes de pasar', 'gold');
     }
 
     audio.pass();
@@ -714,7 +1031,7 @@ async function passTurnAction() {
         const sameTeam = room.mode === '2v2' ? (lastMover % 2 === mySeat % 2) : (lastMover === mySeat);
         if (room.boardChain.length === 1 && room.consecutivePasses === 1 && !sameTeam) {
             awardTeamScore(room, lastMover, 10);
-            triggerCallout('💧 ¡AGUA DE SALIDA! +10', 'Bono Modo Casual');
+            triggerCallout('💧 ¡AGUA DE SALIDA! +10', 'Bono Dominó Dominicano');
         }
         if (room.mode === '2v2' && room.consecutivePasses === 3) {
             awardTeamScore(room, lastMover, 25);
@@ -928,8 +1245,8 @@ window.addEventListener('pointerup', (e) => {
     }
 
     if (!currentRoomData || currentRoomData.status !== 'playing') return;
-    if (currentRoomData.turnSeat !== getMySeat(currentRoomData)) return showToast('Espera tu turno.');
-    if (validSides.length === 0) return showToast('Esa ficha no encaja.');
+    if (currentRoomData.turnSeat !== getMySeat(currentRoomData)) return showToast('Espera tu turno', 'gold');
+    if (validSides.length === 0) return showToast('Esa ficha no encaja', 'gold');
     if (validSides.length === 1) {
         playTileAction(tile.id, validSides[0], false);
     } else {
@@ -983,7 +1300,7 @@ async function autoTimeoutTurn(room, mySeat) {
     for (const t of hand) {
         const sides = getPlayableSides(t, room);
         if (sides.length > 0) {
-            showToast('⏱️ Tiempo agotado: ficha jugada automáticamente.');
+            showToast('⏱️ Tiempo agotado: ficha jugada automáticamente', 'gold');
             await playTileAction(t.id, sides[0], false);
             return;
         }
@@ -1011,10 +1328,10 @@ function showResultModal(room, mySeat) {
         const pts = handPoints(p.hand);
         const tiles = (p.hand || []).length === 0
             ? '<span class="text-emerald-400 font-black">¡DOMINÓ!</span>'
-            : p.hand.map(t => `<span class="inline-block bg-amber-100 text-stone-950 font-mono-num font-black px-1 rounded mr-1">[${t.a}|${t.b}]</span>`).join('');
+            : p.hand.map(t => `<span class="inline-block bg-amber-100 text-stone-950 font-display font-black px-1 rounded mr-1">[${t.a}|${t.b}]</span>`).join('');
         return `<div class="flex items-center justify-between border-b border-white/5 pb-1">
             <div><b class="text-white">${p.displayName}</b><div class="mt-0.5">${tiles}</div></div>
-            <span class="font-mono-num font-black text-amber-300">${pts} pts</span>
+            <span class="font-display font-black text-gold-300">${pts} pts</span>
         </div>`;
     }).join('');
 
@@ -1056,7 +1373,7 @@ async function updateMyEloAfterMatch(room, mySeat) {
     myProfile.updatedAt = Date.now();
 
     await setDoc(pubDoc('profiles', currentUser.uid), myProfile, { merge: true }).catch(() => {});
-    showToast(`${iWon ? '🏆 ¡Victoria!' : 'Partida terminada'} ${delta >= 0 ? '+' : ''}${delta} ELO`);
+    showToast(`${iWon ? '🏆 ¡Victoria!' : 'Partida terminada'} ${delta >= 0 ? '+' : ''}${delta} ELO`, iWon ? 'emerald' : 'gold');
 }
 
 function showSeatBubble(absSeat, text, room, mySeat) {
@@ -1069,7 +1386,7 @@ function showSeatBubble(absSeat, text, room, mySeat) {
         }
     }
     const el = document.getElementById(target);
-    if (el) el.innerHTML = `<div class="chat-bubble-anim bg-[#f5d078] text-stone-950 font-black text-[11px] px-2.5 py-1 rounded-xl shadow-xl border border-white whitespace-nowrap">${text}</div>`;
+    if (el) el.innerHTML = `<div class="chat-bubble-anim bg-gold-300 text-stone-950 font-black text-[11px] px-2.5 py-1 rounded-xl shadow-xl border border-white whitespace-nowrap">${text}</div>`;
 }
 
 window.sendQuickChat = async function (phrase) {
@@ -1099,67 +1416,75 @@ function triggerTableSlam() {
     el.classList.add('table-slam-anim');
 }
 
+function startPromoCountdown() {
+    let remaining = 1 * 3600 + 42 * 60 + 15;
+    const el = document.getElementById('promo-countdown');
+    setInterval(() => {
+        if (remaining > 0) remaining--;
+        const h = String(Math.floor(remaining / 3600)).padStart(2, '0');
+        const m = String(Math.floor((remaining % 3600) / 60)).padStart(2, '0');
+        const s = String(remaining % 60).padStart(2, '0');
+        if (el) el.textContent = `${h}:${m}:${s}`;
+    }, 1000);
+}
+
 // =====================================================================
 // EVENTOS DOM & PWA INSTALL
 // =====================================================================
-document.querySelectorAll('.nav-tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        const target = btn.getAttribute('data-tab');
-        document.querySelectorAll('.lobby-pane').forEach(p => p.classList.add('hidden'));
-        document.getElementById(target).classList.remove('hidden');
-        document.querySelectorAll('.nav-tab-btn').forEach(b => {
-            const active = b.getAttribute('data-tab') === target;
-            b.className = active
-                ? 'nav-tab-btn text-[#f5d078] bg-amber-500/15 border border-amber-500/35 rounded-xl py-2 flex flex-col items-center gap-0.5 text-[10px] font-extrabold'
-                : 'nav-tab-btn text-stone-400 rounded-xl py-2 flex flex-col items-center gap-0.5 text-[10px] font-bold';
-        });
-    });
-});
-
-document.querySelectorAll('.rank-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        activeRankTab = btn.getAttribute('data-rank');
-        document.querySelectorAll('.rank-btn').forEach(b => {
-            const active = b.getAttribute('data-rank') === activeRankTab;
-            b.className = active
-                ? 'rank-btn gold-btn text-[11px] px-2.5 py-1 rounded-lg'
-                : 'rank-btn bg-stone-900 text-stone-300 border border-white/10 text-[11px] font-bold px-2.5 py-1 rounded-lg';
-        });
-        renderRanking();
-    });
-});
-
-document.getElementById('btnQuick1v1').addEventListener('click', () => startMatchmaking('1v1'));
 document.getElementById('btnQuick2v2').addEventListener('click', () => startMatchmaking('2v2'));
+document.getElementById('btnQuick1v1').addEventListener('click', () => startMatchmaking('1v1'));
 document.getElementById('btnCancelSearch').addEventListener('click', cancelMatchmaking);
-document.getElementById('btnOpenCreateModal').addEventListener('click', () => document.getElementById('modalCreateRoom').classList.remove('hidden'));
+document.getElementById('btnOpenCreateSheet').addEventListener('click', window.openCreateRoomSheet);
 document.getElementById('btnConfirmCreateRoom').addEventListener('click', createCustomRoom);
-document.getElementById('btnJoinByCode').addEventListener('click', () => joinRoomById(document.getElementById('inputJoinCode').value));
 
-document.getElementById('btnEditNick').addEventListener('click', () => {
+document.getElementById('formQuickJoin').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('quick-code-input');
+    const code = input.value.trim().toUpperCase();
+    if (!code || code.length < 4) {
+        showToast('Ingresa un código de mesa válido (mín. 4 caracteres)', 'gold');
+        return;
+    }
+    input.value = '';
+    joinRoomById(code);
+});
+
+document.getElementById('btnOpenNicknameModal').addEventListener('click', () => {
     document.getElementById('inputNickVal').value = myProfile.displayName;
     document.getElementById('modalNickname').classList.remove('hidden');
 });
+
 document.getElementById('btnSaveNick').addEventListener('click', async () => {
     const val = document.getElementById('inputNickVal').value.trim();
-    if (val.length < 2) return showToast('Mínimo 2 caracteres.');
+    if (val.length < 2) return showToast('Mínimo 2 caracteres', 'gold');
     myProfile.displayName = val;
     localStorage.setItem('domino_nick', val);
     renderProfileHeader();
     document.getElementById('modalNickname').classList.add('hidden');
     if (db && currentUser) await setDoc(pubDoc('profiles', currentUser.uid), myProfile, { merge: true });
-    showToast(`✅ Apodo actualizado a ${val}`);
+    showToast(`✓ Apodo actualizado a ${val}`, 'emerald');
+});
+
+document.getElementById('btnStreakInfo').addEventListener('click', () => {
+    showToast(`🔥 Llevas ${myProfile.wins || 0} victorias acumuladas`, 'gold');
+});
+
+document.getElementById('btnNotifBell').addEventListener('click', () => {
+    document.getElementById('notif-dot').classList.add('hidden');
+    showToast('🏆 El Torneo Nocturno DO abre inscripciones hoy', 'gold');
 });
 
 document.getElementById('btnCopyCode').addEventListener('click', () => {
     if (currentRoomId) copyToClipboard(currentRoomId, 'Código copiado');
 });
+
 document.getElementById('btnShareWhatsApp').addEventListener('click', () => {
     if (!currentRoomId) return;
     const url = `${window.location.origin}${window.location.pathname}?mesa=${currentRoomId}`;
     const msg = encodeURIComponent(`🇩🇴 ¡Ven a jugar Dominó Latino conmigo! Entra directo a mi mesa #${currentRoomId}: ${url}`);
     window.open(`https://wa.me/?text=${msg}`, '_blank');
 });
+
 document.getElementById('btnToggleReady').addEventListener('click', toggleReady);
 document.getElementById('btnLeaveWait').addEventListener('click', leaveWaitRoom);
 
@@ -1175,7 +1500,7 @@ document.getElementById('btnCancelBranch').addEventListener('click', () => {
 document.getElementById('btnToggleColors').addEventListener('click', () => {
     useColoredPips = !useColoredPips;
     if (currentRoomData) renderGameUI(currentRoomData, getMySeat(currentRoomData));
-    showToast(useColoredPips ? '🎨 Pintas a color' : '⚫ Pintas negras');
+    showToast(useColoredPips ? '🎨 Pintas a color activadas' : '⚫ Pintas negras clásicas', 'gold');
 });
 document.getElementById('btnToggleAudio').addEventListener('click', () => {
     audio.enabled = !audio.enabled;
@@ -1185,18 +1510,18 @@ document.getElementById('btnExitGame').addEventListener('click', returnToLobby);
 document.getElementById('btnResLobby').addEventListener('click', returnToLobby);
 document.getElementById('btnResNext').addEventListener('click', nextHandOrRematch);
 
-// PWA Install Prompt
 let deferredPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
-    document.getElementById('btnInstallPWA').classList.remove('hidden');
 });
 document.getElementById('btnInstallPWA').addEventListener('click', async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    deferredPrompt = null;
-    document.getElementById('btnInstallPWA').classList.add('hidden');
+    if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt = null;
+    } else {
+        showToast('DominoLatino DO listo para agregar a pantalla de inicio', 'emerald');
+    }
 });
 
 window.addEventListener('DOMContentLoaded', initApp);
