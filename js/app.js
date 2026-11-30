@@ -18,12 +18,13 @@ import {
 } from "./rules.js";
 
 const FIREBASE_CONFIG = {
-    apiKey: "AIzaSyBx4Yx-gw8uato5e-hbwO7Y9iqZRdx3Wrg",
+    apiKey: "AIzaSyCaJsVZp-M6raObI8-Qt4Qe3hEH1J-D8HY",
     authDomain: "dominolatino.firebaseapp.com",
     projectId: "dominolatino",
     storageBucket: "dominolatino.firebasestorage.app",
     messagingSenderId: "115535110129",
-    appId: "1:115535110129:web:dominolatino"
+    appId: "1:115535110129:web:7cf722101d703054ec2e50",
+    measurementId: "G-2KMLB01TG6"
 };
 
 const APP_ID = "dominolatino-es";
